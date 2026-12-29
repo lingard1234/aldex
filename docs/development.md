@@ -1,0 +1,51 @@
+# 개발 가이드
+
+## 준비물
+
+| 대상 | 필요한 것 |
+| --- | --- |
+| C++ (`common/`, `module/`) | CMake 3.24 이상, C++20 컴파일러(GCC 또는 Clang), Make |
+| 코드 검사 | clang-format 18, clang-tidy 18, `clang++` |
+| C# (`ctc/`) | .NET SDK 8 |
+| 인프라 (`infra/`) | [infra/README.md](../infra/README.md) 참고 |
+
+첫 CMake 구성 때 GoogleTest 1.15.2를 GitHub에서 내려받으므로 네트워크가 필요합니다.
+
+## 빌드와 테스트
+
+```bash
+make build    # C++ 빌드 (build/)
+make test     # C++ 빌드 + 전체 테스트
+make asan     # ASan + UBSan으로 빌드하고 테스트 (build-asan/)
+make ctc      # C# 테스트
+make format   # C++, C# 코드 스타일 맞추기 (.NET SDK 필요)
+make lint     # clang-format, clang-tidy 검사 (CI와 같음)
+make clean    # 빌드 폴더 삭제
+```
+
+`make format`과 `make lint`는 Git에 추가된 파일만 봅니다. 새 C++ 파일은 먼저 `git add` 합니다. 기본 버전이 18이 아니면 `make lint CLANG_FORMAT=clang-format-18 CLANG_TIDY=clang-tidy-18`처럼 지정합니다.
+
+일부 테스트만 돌릴 때는 이름으로 고릅니다.
+
+```bash
+ctest --test-dir build -R Acceptance --output-on-failure
+```
+
+## 테스트 구성
+
+- **단위 테스트:** 각 모듈의 `tests/`에 있습니다.
+- **인수 시험:** [`acceptance_test.cpp`](../module/pmc/tests/acceptance_test.cpp)에 TC-01~14가 등록되어 있습니다. 미구현 시험은 `ALDEX_TODO("W5")`처럼 예정 주차를 적어 건너뜁니다. 기능을 구현하면 이 줄을 실제 검증으로 바꿉니다.
+
+## 코드 규칙
+
+- C++은 [`.clang-format`](../.clang-format)과 [`.clang-tidy`](../.clang-tidy), 공통 들여쓰기와 줄바꿈은 [`.editorconfig`](../.editorconfig)를 따릅니다.
+- 경고는 오류로 처리합니다. 임시로 끄려면 `-DALDEX_WARNINGS_AS_ERRORS=OFF`로 CMake를 구성합니다.
+- 코드 주석은 영어, 문서와 커밋 메시지는 한국어로 씁니다.
+- `cmake`가 `build/compile_commands.json`을 만들므로 clangd와 clang-tidy가 그대로 읽을 수 있습니다.
+
+## 새 모듈을 추가할 때
+
+1. C++ 모듈은 폴더에 `CMakeLists.txt`를 두고 최상위 [`CMakeLists.txt`](../CMakeLists.txt)에 `add_subdirectory`를 추가합니다.
+2. `aldex_warnings`를 링크하고 테스트는 `gtest_discover_tests`로 등록합니다.
+3. README의 현재 상태 표를 고칩니다.
+4. 되돌리기 어려운 선택을 했다면 [ADR](adr/README.md)을 남깁니다.

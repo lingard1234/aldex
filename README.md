@@ -1,37 +1,63 @@
 # ALDex
 
-가상 ALD 클러스터 장비(EFEM · LL ×2 · VTM · PM ×3)의 제어 소프트웨어.
-Soft PLC부터 PMC·CTC·MMI, SECS/GEM 호스트, MES, FDC까지 장비가 공정을 실행하고 이상에 대응하는 흐름 전체를 구현한다.
+[![ci](https://github.com/lingard1234/aldex/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/lingard1234/aldex/actions/workflows/ci.yml)
 
-> 기획·명세는 노션 "ALD 클러스터 장비 컨트롤러 · 기획" (PRD, 시스템 아키텍처, PMC 상태 머신 명세서, 로드맵 · 5월 기능 완료).
+가상 ALD(원자층 증착) 클러스터 장비의 제어 소프트웨어입니다.
+웨이퍼를 옮기고, 챔버에서 공정을 실행하고, 이상이 생기면 멈추고 원인을 남기는 흐름을 실제 장비와 같은 계층으로 구현합니다.
 
-## 구조
+*Control software for a simulated ALD cluster tool: soft PLC and process module control in C++20, cluster control and HMI in C#, plus SECS/GEM host, MES and FDC on the fab side.*
 
-| 경로 | 언어 | 내용 | 로드맵 |
-| --- | --- | --- | --- |
-| `common/` | C++20 | 공통 (BlackBox 링 버퍼) | W1 |
-| `module/pmc/` | C++20 | PM 상태 머신, 레시피 실행, FDC, 알람 | W1~W4 |
-| `field/` | C++20 | Soft PLC, Virtual Plant | W2~W3 |
-| `ctc/` | C# .NET 8 | 잡·스케줄러·알람 집계 | W5 |
-| `mmi/` | C# Avalonia | 장비 화면 | W6 |
-| `host/`, `services/` | Python / Spring Boot | SECS/GEM 호스트, MES | W7 |
-| `infra/` | Terraform · Kustomize | EC2 + K3s 팹 플랫폼 (비용 최소) | W7~W8 |
-| `prototype/mmi-v6.html` | HTML | 운전 규칙을 검증한 MMI 프로토타입 | 완료 |
-| `docs/adr/` | - | 설계 결정 기록 | - |
+> [!NOTE]
+> 개발 초기입니다. 지금 동작하는 것은 PM(공정 챔버) 상태 머신과 블랙박스 링 버퍼이고, 장비 전체는 아직 실행할 수 없습니다. 자세한 내용은 [현재 상태](#현재-상태)에 있습니다.
 
-## 빌드
+## 무엇을 만드나
+
+대상 장비는 EFEM, 로드락 2개, 진공 이송 모듈(VTM), 공정 모듈(PM) 3개로 이루어진 클러스터 장비입니다. 하드웨어 대신 물리 모델(Virtual Plant)을 연결합니다.
+
+- **계층 제어:** 1 ms 주기의 Soft PLC, 10 ms 주기의 모듈 제어, 그 위의 클러스터 제어로 나눕니다.
+- **두 번 막는 인터락:** 상위 제어의 소프트 인터락이 뚫려도 PLC의 하드 인터락이 막습니다.
+- **블랙박스와 리플레이:** 알람 직전의 신호를 남기고, 그 기록을 다시 입력해 같은 알람을 재현합니다.
+- **팹 연동:** SECS/GEM으로 호스트와 통신하고 결과를 MES에 보고합니다.
+
+계층과 데이터 흐름은 [아키텍처 문서](docs/architecture.md)에 있습니다.
+
+## 바로 실행하기
+
+CMake 3.24 이상, C++20 컴파일러, Make가 필요합니다. 첫 빌드 때 GoogleTest를 내려받습니다.
 
 ```bash
-make test     # C++ 빌드 + GoogleTest
-make asan     # AddressSanitizer + UBSan
-make ctc      # C# 테스트 (dotnet 8 필요)
-make format   # 코드 스타일 맞추기 (clang-format 18)
-make lint     # clang-format, clang-tidy 검사 (CI와 같음)
+git clone https://github.com/lingard1234/aldex.git
+cd aldex
+make test
 ```
 
-## 현재 상태 (W1)
+아직 구현하지 않은 인수 시험은 `Skipped`로 표시됩니다. C# 테스트와 새니타이저 빌드는 [개발 가이드](docs/development.md)를 보세요.
 
-- PM 명령 × 상태 허용표 (명세서 2.3) 구현, 단위 테스트 10개
-- PM 상태 14개의 최소 시간·타임아웃·알람 전이와 상태별 출력 (명세서 2.1) 구현, 단위 테스트 16개. 온도·압력·사이클 수는 아직 테스트가 넣어 주는 값이고, W2~W4에 플랜트·RecipeExecutor·FdcMonitor가 채운다
-- BlackBox 링 버퍼 + 테스트 3개
-- 인수 시험 TC-01~14는 skip 상태로 등록. 기능이 들어갈 때마다 켠다
+## 현재 상태
+
+| 구성 요소 | 경로 | 언어 | 상태 | 계획 |
+| --- | --- | --- | --- | --- |
+| 공통 (블랙박스 링 버퍼) | [`common/`](common) | C++20 | 구현 | W1 |
+| PM 상태 머신 | [`module/pmc/`](module/pmc) | C++20 | 구현 | W1 |
+| 레시피 실행, FDC, 알람 | `module/pmc/` | C++20 | 예정 | W2~W4 |
+| Virtual Plant, Soft PLC | [`field/`](field) | C++20 | 예정 | W2~W3 |
+| 클러스터 제어 (CTC) | [`ctc/`](ctc) | C# .NET 8 | 프로젝트 뼈대 | W5 |
+| 장비 화면 (MMI) | [`mmi/`](mmi) | C# Avalonia | [HTML 프로토타입](prototype/mmi-v6.html) | W6 |
+| SECS/GEM 호스트, MES | [`services/`](services) | Python, Spring Boot | 예정 | W7 |
+| 팹 플랫폼 | [`infra/`](infra) | Terraform, Kustomize | 정적 검사만 통과, 실제 기동 전 | W7~W8 |
+
+- 상태 머신은 상태 14개의 명령 허용표, 최소 시간, 타임아웃, 알람 전이를 다룹니다. 온도, 압력, 사이클 수는 아직 테스트가 넣어 주는 값입니다.
+- 인수 시험 TC-01~14는 등록만 되어 있고, 기능이 들어갈 때마다 하나씩 켭니다.
+- W1은 2026-12-28에 시작하는 주입니다. 진행 상황은 [마일스톤](https://github.com/lingard1234/aldex/milestones)에서 볼 수 있습니다.
+
+## 문서
+
+- [문서 목록](docs/README.md)
+- [아키텍처](docs/architecture.md)
+- [개발 가이드](docs/development.md)
+- [설계 결정 기록(ADR)](docs/adr/README.md)
+- [팹 플랫폼 인프라](infra/README.md)
+
+## 기여
+
+이슈와 PR 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있습니다.

@@ -1,0 +1,20 @@
+# CodeRabbit PR 자동 리뷰 설정. 참고용이고 병합을 막지 않는다.
+language: ko-KR
+reviews:
+  profile: chill
+  auto_review:
+    enabled: true
+    drafts: false
+    # push마다 다시 리뷰하면 무료 크레딧이 빨리 준다. 다시 받으려면 PR에 "@coderabbitai review"를 남긴다.
+    auto_incremental_review: false
+  path_instructions:
+    - path: "module/**"
+      instructions: >-
+        장비 제어 코드다. 상태 전이 누락, 인터락 우회, 알람 누락, 시간 단위(ms) 실수와
+        정수 넘침, 전이에 대한 테스트 누락을 먼저 본다. 스타일은 clang-format과 clang-tidy가 검사하므로 지적하지 않는다.
+    - path: "field/**"
+      instructions: >-
+        1 ms 스캔으로 도는 Soft PLC와 가상 플랜트다. 스캔 안의 동적 할당, 블로킹 호출, 하드 인터락 누락을 먼저 본다.
+    - path: "infra/**"
+      instructions: >-
+        비밀값 노출, 데이터가 지워지는 변경, 비용이 늘어나는 리소스를 먼저 본다.

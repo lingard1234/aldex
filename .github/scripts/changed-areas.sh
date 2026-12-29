@@ -10,7 +10,7 @@ while IFS= read -r file; do
   case "$file" in
     '') ;;
     # 빌드와 상관없는 것
-    *.md | docs/* | prototype/* | .gitignore | .gitmessage) ;;
+    *.md | docs/* | prototype/* | .gitignore | .gitmessage | .coderabbit.yaml) ;;
     .github/ISSUE_TEMPLATE/* | .github/workflows/create-branch.yml) ;;
     .github/workflows/images.yml) ;;
     infra/* | .github/workflows/infra-check.yml) infra=true ;;
