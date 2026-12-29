@@ -4,12 +4,12 @@
 
 | 대상 | 필요한 것 |
 | --- | --- |
-| C++ (`common/`, `module/`) | CMake 3.24 이상, C++20 컴파일러(GCC 또는 Clang), Make |
+| C++ (`common/`, `field/`, `module/`) | CMake 3.24 이상, C++20 컴파일러(GCC 또는 Clang), Make |
 | 코드 검사 | clang-format 18, clang-tidy 18, `clang++` |
-| C# (`ctc/`) | .NET SDK 8 |
+| C# (`ctc/`, `mmi/`) | .NET SDK 8 |
 | 인프라 (`infra/`) | [infra/README.md](../infra/README.md) 참고 |
 
-첫 CMake 구성 때 GoogleTest 1.15.2를 GitHub에서 내려받으므로 네트워크가 필요합니다.
+첫 CMake 구성 때 GoogleTest 1.15.2와 yaml-cpp 0.9.0을 GitHub에서 내려받으므로 네트워크가 필요합니다.
 
 ## 빌드와 테스트
 
@@ -17,7 +17,9 @@
 make build    # C++ 빌드 (build/)
 make test     # C++ 빌드 + 전체 테스트
 make asan     # ASan + UBSan으로 빌드하고 테스트 (build-asan/)
-make ctc      # C# 테스트
+make ctc      # CTC 테스트
+make mmi      # MMI 테스트와 빌드
+make demo     # Module, CTC, MMI를 함께 실행
 make format   # C++, C# 코드 스타일 맞추기 (.NET SDK 필요)
 make lint     # clang-format, clang-tidy 검사 (CI와 같음)
 make clean    # 빌드 폴더 삭제
@@ -31,6 +33,23 @@ make clean    # 빌드 폴더 삭제
 ctest --test-dir build -R Acceptance --output-on-failure
 ```
 
+## 설정
+
+[`config/aldex.yml`](../config/aldex.yml) 하나를 Module, CTC, MMI가 함께 읽습니다. 값을 바꾸고 프로그램을 다시 켜면 됩니다. 다른 파일을 쓰려면 실행할 때 첫 인자로 경로를 줍니다. 경로를 주지 않으면 저장소 최상위 폴더에서 실행해야 합니다.
+
+| 키 | 뜻 |
+| --- | --- |
+| `module.io_map` | PLC 태그 목록. 설정 파일 기준 경로 |
+| `module.command_port`, `module.state_port` | Module이 여는 포트. CTC도 이 값으로 연결 |
+| `module.state_period_ms` | Module이 CTC로 상태를 보내는 주기 (명세 100 ms) |
+| `ctc.mmi_port` | CTC가 여는 포트. MMI도 이 값으로 연결 |
+| `ctc.mmi_state_period_ms` | CTC가 MMI로 상태를 보내는 주기 (명세 100 ms) |
+| `ctc.module_retry_ms`, `mmi.ctc_retry_ms` | 끊겼을 때 다시 연결하는 간격 |
+| `ctc.module_reply_timeout_ms` | 명령 응답을 기다리는 시간 |
+
+- 키를 추가할 때는 읽는 프로그램의 `Config`에 넣습니다. 기본값은 두지 않습니다. 빠진 키가 있으면 시작하지 않고, 테스트가 이 파일을 읽으므로 CI도 실패합니다.
+- 0.1 ms, 1 ms, 10 ms 주기는 설정으로 빼지 않았습니다. 설계에서 정한 값이고, 바뀌면 같은 입력에 다른 결과가 나옵니다.
+
 ## 테스트 구성
 
 - **단위 테스트:** 각 모듈의 `tests/`에 있습니다.
@@ -40,7 +59,8 @@ ctest --test-dir build -R Acceptance --output-on-failure
 ## 코드 규칙
 
 - C++은 [`.clang-format`](../.clang-format)과 [`.clang-tidy`](../.clang-tidy), 공통 들여쓰기와 줄바꿈은 [`.editorconfig`](../.editorconfig)를 따릅니다.
-- 경고는 오류로 처리합니다. 임시로 끄려면 `-DALDEX_WARNINGS_AS_ERRORS=OFF`로 CMake를 구성합니다.
+- C# 프로젝트의 공통 설정(.NET 버전, 경고 처리)은 [`Directory.Build.props`](../Directory.Build.props)에 있습니다.
+- 경고는 오류로 처리합니다. C++에서 임시로 끄려면 `-DALDEX_WARNINGS_AS_ERRORS=OFF`로 CMake를 구성합니다.
 - 코드 주석은 영어, 문서와 커밋 메시지는 한국어로 씁니다.
 - `cmake`가 `build/compile_commands.json`을 만들므로 clangd와 clang-tidy가 그대로 읽을 수 있습니다.
 

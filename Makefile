@@ -1,7 +1,7 @@
 # CI는 18 버전을 쓴다: make lint CLANG_FORMAT=clang-format-18 CLANG_TIDY=clang-tidy-18
 CLANG_FORMAT ?= clang-format
 CLANG_TIDY ?= clang-tidy
-.PHONY: build test asan clean ctc format lint
+.PHONY: build test asan clean ctc mmi demo format lint
 build:
 	cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build -j
 test: build
@@ -11,11 +11,25 @@ asan:
 format:
 	git ls-files '*.cpp' '*.hpp' | xargs $(CLANG_FORMAT) -i
 	dotnet format ctc/Aldex.Ctc.Tests
+	dotnet format mmi/Aldex.Mmi.Tests
+	dotnet format mmi/Aldex.Mmi
 lint:
 	git ls-files '*.cpp' '*.hpp' | xargs $(CLANG_FORMAT) --dry-run --Werror
 	cmake -S . -B build-lint -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++
 	git ls-files '*.cpp' | xargs $(CLANG_TIDY) -p build-lint --quiet
 ctc:
 	dotnet test ctc/Aldex.Ctc.Tests
+mmi:
+	dotnet test mmi/Aldex.Mmi.Tests
+	dotnet build mmi/Aldex.Mmi
+# Module, CTC와 MMI를 함께 띄운다. MMI 창을 닫거나 Ctrl+C를 누르면 모두 끝난다.
+demo: build
+	dotnet build ctc/Aldex.Ctc
+	dotnet build mmi/Aldex.Mmi
+	@build/module/app/aldex_module & module=$$!; \
+	dotnet ctc/Aldex.Ctc/bin/Debug/net8.0/Aldex.Ctc.dll & ctc=$$!; \
+	trap 'kill $$module $$ctc 2>/dev/null' EXIT; trap 'exit 130' INT TERM; \
+	sleep 1; kill -0 $$module && kill -0 $$ctc || { echo "Module이나 CTC가 시작하지 못했습니다" >&2; exit 1; }; \
+	dotnet mmi/Aldex.Mmi/bin/Debug/net8.0/Aldex.Mmi.dll
 clean:
 	rm -rf build build-asan build-lint

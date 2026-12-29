@@ -16,12 +16,12 @@ while IFS= read -r file; do
     .claude/*) ;;
     infra/* | .github/workflows/infra-check.yml) infra=true ;;
     .github/workflows/ci.yml | .github/scripts/*) cpp=true csharp=true infra=true ;;
-    Makefile) cpp=true csharp=true ;;
+    Makefile | config/*) cpp=true csharp=true ;;
     # 아직 코드가 없는 서비스. 코드가 생기면 각자의 CI를 붙인다.
     host/* | services/*) ;;
 
     common/* | module/* | field/* | CMakeLists.txt | .clang-format | .clang-tidy) cpp=true ;;
-    ctc/* | mmi/*) csharp=true ;;
+    ctc/* | mmi/* | Directory.Build.props) csharp=true ;;
     *) cpp=true csharp=true ;;
   esac
 done

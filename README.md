@@ -8,7 +8,7 @@
 *Control software for a simulated ALD cluster tool: soft PLC and process module control in C++20, cluster control and HMI in C#, plus SECS/GEM host, MES and FDC on the fab side.*
 
 > [!NOTE]
-> 개발 초기입니다. 지금 동작하는 것은 PM(공정 챔버) 상태 머신과 블랙박스 링 버퍼이고, 장비 전체는 아직 실행할 수 없습니다. 자세한 내용은 [현재 상태](#현재-상태)에 있습니다.
+> 개발 초기입니다. 화면에서 보낸 명령이 PM(공정 챔버) 한 대까지 갔다가 상태로 돌아오는 뼈대가 실행됩니다. 물리 모델은 임시이고 인터락과 웨이퍼 반송이 없어, 아직 공정을 돌릴 수 없습니다. 자세한 내용은 [현재 상태](#현재-상태)에 있습니다.
 
 ## 무엇을 만드나
 
@@ -31,18 +31,25 @@ cd aldex
 make test
 ```
 
+전체를 실행하려면 .NET SDK 8도 필요합니다. PM1의 상태가 보이는 창이 뜹니다.
+
+```bash
+make demo
+```
+
 아직 구현하지 않은 인수 시험은 `Skipped`로 표시됩니다. C# 테스트와 새니타이저 빌드는 [개발 가이드](docs/development.md)를 보세요.
 
 ## 현재 상태
 
 | 구성 요소 | 경로 | 언어 | 상태 | 계획 |
 | --- | --- | --- | --- | --- |
-| 공통 (블랙박스 링 버퍼) | [`common/`](common) | C++20 | 구현 | W1 |
+| 공통 (블랙박스 링 버퍼, IO 맵, PLC 드라이버) | [`common/`](common) | C++20 | 구현 (드라이버는 SimDriver만) | W1~W2 |
 | PM 상태 머신 | [`module/pmc/`](module/pmc) | C++20 | 구현 | W1 |
 | 레시피 실행, FDC, 알람 | `module/pmc/` | C++20 | 예정 | W2~W4 |
-| Virtual Plant, Soft PLC | [`field/`](field) | C++20 | 예정 | W2~W3 |
-| 클러스터 제어 (CTC) | [`ctc/`](ctc) | C# .NET 8 | 프로젝트 뼈대 | W5 |
-| 장비 화면 (MMI) | [`mmi/`](mmi) | C# Avalonia | [HTML 프로토타입](prototype/mmi-v6.html) | W6 |
+| Virtual Plant, Soft PLC | [`field/`](field) | C++20 | 뼈대 (임시 모델, 인터락 없음) | W2~W3 |
+| Module 프로세스 | [`module/app/`](module/app), [`module/ipc/`](module/ipc) | C++20 | 뼈대 (PM1만) | W5 |
+| 클러스터 제어 (CTC) | [`ctc/`](ctc) | C# .NET 8 | 뼈대 (명령과 상태 전달) | W5 |
+| 장비 화면 (MMI) | [`mmi/`](mmi) | C# Avalonia | 뼈대 (PM1 창 하나), 목표는 [HTML 프로토타입](prototype/mmi-v6.html) | W6 |
 | SECS/GEM 호스트, MES | [`services/`](services) | Python, Spring Boot | 예정 | W7 |
 | 팹 플랫폼 | [`infra/`](infra) | Terraform, Kustomize | 정적 검사만 통과, 실제 기동 전 | W7~W8 |
 

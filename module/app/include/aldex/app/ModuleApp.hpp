@@ -1,0 +1,40 @@
+#pragma once
+// Plant, Soft PLC and PM1 wired together. Simulation time only: the caller decides how fast
+// tick() is called, so tests run without waiting and give the same result every time.
+
+#include "aldex/common/IoMap.hpp"
+#include "aldex/common/SimDriver.hpp"
+#include "aldex/ipc/Protocol.hpp"
+#include "aldex/plant/VirtualPlant.hpp"
+#include "aldex/plc/SoftPlc.hpp"
+#include "aldex/pmc/PMCController.hpp"
+#include "aldex/pmc/TagService.hpp"
+
+namespace aldex::app {
+
+class ModuleApp {
+public:
+  static constexpr int kTickMs = 10;
+
+  // Throws std::invalid_argument if the map lacks a needed tag or cannot hold the setpoint. map
+  // must outlive the app.
+  explicit ModuleApp(const common::IoMap& map);
+
+  // 10 ms: 10 PLC scans with 10 plant steps each, then one PMC tick.
+  void tick();
+
+  // Answers one frame from the CTC.
+  [[nodiscard]] ipc::Bytes handle(const ipc::Frame& frame);
+  [[nodiscard]] ipc::StateMsg state() const;
+
+private:
+  [[nodiscard]] ipc::ReplyMsg run(const ipc::CommandMsg& msg);
+
+  plant::VirtualPlant plant_;
+  plc::SoftPlc plc_;
+  common::SimDriver driver_;
+  pmc::TagService tags_;
+  pmc::PMCController pm1_;
+};
+
+}  // namespace aldex::app
