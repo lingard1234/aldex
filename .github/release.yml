@@ -1,0 +1,17 @@
+# Categories for GitHub's auto-generated release notes. Based on PR labels.
+changelog:
+  categories:
+    - title: 새 기능
+      labels: ["✨Feat"]
+    - title: 버그 수정
+      labels: ["🐞BugFix"]
+    - title: 리팩터링
+      labels: ["🔨 Refactor"]
+    - title: 테스트
+      labels: ["✅Test"]
+    - title: 문서
+      labels: ["📝Docs"]
+    - title: 빌드와 설정
+      labels: ["⚙️Chore"]
+    - title: 그 밖의 변경
+      labels: ["*"]

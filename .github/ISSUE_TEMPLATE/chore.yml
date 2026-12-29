@@ -1,5 +1,5 @@
 name: Chore
-description: 빌드, 설정, 패키지 등 기타 작업 (브랜치가 자동으로 만들어집니다)
+description: 빌드, 설정, 패키지, 문서 등 기타 작업 (브랜치가 자동으로 만들어집니다)
 title: "[CHORE] "
 labels: ["⚙️Chore"]
 body:
