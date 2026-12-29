@@ -116,6 +116,12 @@ resource "aws_instance" "k3s" {
     k3s_version      = var.k3s_version
   })
 
+  # The AMI lookup returns a newer image every few weeks. Without this, the next up.sh would
+  # replace the instance and delete its disk (MES data). Run destroy.sh to move to a new AMI.
+  lifecycle {
+    ignore_changes = [ami]
+  }
+
   tags = {
     Name = "aldex-k3s"
   }
