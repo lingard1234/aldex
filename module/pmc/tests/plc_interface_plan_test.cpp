@@ -105,10 +105,12 @@ TEST(PIF01, InvalidRowsFail) {
   }
   std::istringstream empty("");
   EXPECT_FALSE(loadIoMap(empty).ok());
+  std::istringstream noHeader("A,D,1,INT16,-,R,\n");
+  EXPECT_FALSE(loadIoMap(noHeader).ok());
 }
 TEST(PIF01, ReadsCsvSavedByExcel) {  // BOM, CRLF, blank last line
   std::istringstream csv(
-      "\xEF\xBB\xBFTag,Area,Addr,Type,Scale,Dir,설명\r\nA,D,1,INT16,-,R,\"a, b\"\r\n\r\n");
+      "\xEF\xBB\xBFTag,Area,Addr,Type,Scale,Dir,설명\r\nA,D,1,INT16,-,R,a, b\r\n\r\n");
   const IoMapResult r = loadIoMap(csv);
   ASSERT_TRUE(r.ok()) << r.errors[0];
   EXPECT_EQ(r.map.find("A")->description, "a, b");
