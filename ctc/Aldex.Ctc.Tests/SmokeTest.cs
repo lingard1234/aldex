@@ -1,3 +1,5 @@
+using Xunit;
+
 namespace Aldex.Ctc.Tests;
 
 public class SmokeTest
