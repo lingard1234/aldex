@@ -4,8 +4,8 @@
 
 ## 쓰는 방법
 
-1. 만들 기능의 ID로 테스트를 찾습니다. 예: `ctest --test-dir build -R PLC02`
-2. `ALDEX_PLANNED("W3", "기대 결과")`를 지우고 실제 검증을 씁니다. C#은 `[Fact(Skip = ...)]`에서 `Skip`을 지웁니다.
+1. 만들 기능의 ID로 테스트를 찾습니다. 예: `ctest --test-dir build -R PLC02`, C#은 `dotnet test ctc/Aldex.Ctc.Tests --filter JobPlanTests`. 이름에 ID가 없는 테스트는 아래 표의 파일에서 찾습니다.
+2. `ALDEX_PLANNED("W3", "기대 결과")`를 지우고 실제 검증을 씁니다. C#은 `[Fact(Skip = ...)]`에서 `Skip`을, `acceptance_test.cpp`는 `ALDEX_TODO`를 지웁니다.
 3. 실패하는 것을 확인한 뒤 기능을 구현해 통과시킵니다.
 4. 그 기능의 테스트가 모두 켜지면 파일 이름에서 `_plan`(C#은 `Plan`)을 뺍니다. C++은 그 폴더 `CMakeLists.txt`의 파일 이름도 함께 바꿉니다.
 
