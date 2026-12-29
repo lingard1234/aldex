@@ -12,7 +12,7 @@ while IFS= read -r file; do
     # 빌드와 상관없는 것
     *.md | docs/* | prototype/* | .gitignore | .gitmessage) ;;
     .github/ISSUE_TEMPLATE/* | .github/workflows/create-branch.yml) ;;
-    .github/workflows/images.yml) ;;
+    .github/workflows/images.yml | .github/workflows/claude-review.yml) ;;
     infra/* | .github/workflows/infra-check.yml) infra=true ;;
     .github/workflows/ci.yml | .github/scripts/*) cpp=true csharp=true infra=true ;;
     Makefile) cpp=true csharp=true ;;
