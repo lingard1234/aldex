@@ -35,6 +35,7 @@ ctest --test-dir build -R Acceptance --output-on-failure
 
 - **단위 테스트:** 각 모듈의 `tests/`에 있습니다.
 - **인수 시험:** [`acceptance_test.cpp`](../module/pmc/tests/acceptance_test.cpp)에 TC-01~14가 등록되어 있습니다. 미구현 시험은 `ALDEX_TODO("W5")`처럼 예정 주차를 적어 건너뜁니다. 기능을 구현하면 이 줄을 실제 검증으로 바꿉니다.
+- **예정 테스트:** W2~W5 기능의 기대 결과를 먼저 적어 둔 테스트입니다. 켜는 방법은 [테스트 계획](test-plan.md)에 있습니다.
 
 ## 코드 규칙
 
