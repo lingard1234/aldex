@@ -46,6 +46,33 @@ TEST(CommandTable, EnableRejectedWhileFaultOrCleanRequired) {
   EXPECT_EQ(sm.state(), PMState::Idle);
 }
 
+TEST(CommandTable, EnableRejectedWithWaferInside) {
+  PMStateMachine sm;
+  sm.forceState(PMState::Disabled);
+  Context ctx;
+  ctx.waferInside = true;
+  EXPECT_EQ(sm.onCommand(Cmd::Enable, ctx).reason, Reason::WaferInside);
+  EXPECT_EQ(sm.state(), PMState::Disabled);
+  ctx.waferInside = false;
+  EXPECT_TRUE(sm.onCommand(Cmd::Enable, ctx).accepted);
+}
+
+TEST(CommandTable, EnableRejectedWhileLeaking) {
+  PMStateMachine sm;
+  sm.forceState(PMState::Disabled);
+  Context ctx;
+  ctx.leakPresent = true;
+  EXPECT_EQ(sm.onCommand(Cmd::Enable, ctx).reason, Reason::FaultActive);
+  EXPECT_TRUE(sm.onCommand(Cmd::StartPm, ctx).accepted);  // TC-06 starts a PM on a leaking module
+}
+
+TEST(CommandTable, EnableWhileWaitingForApproval) {
+  PMStateMachine sm;
+  sm.forceState(PMState::MonWait);
+  EXPECT_EQ(sm.onCommand(Cmd::Enable, Context{}).reason, Reason::WaitApproval);
+  EXPECT_EQ(sm.state(), PMState::MonWait);
+}
+
 TEST(CommandTable, DisableDuringProcessIsDeferredUntilIdle) {
   PMStateMachine sm;
   sm.forceState(PMState::Ald);

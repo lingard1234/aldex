@@ -25,6 +25,33 @@ enum class Reason {
   Il05Pressure, Il05Valve, Il09OtherGate,
 };
 
+// Alarms raised by the state machine itself (spec 4.3). Pulse-level FDC warnings belong to
+// FdcMonitor (W4); ACK / CLEAR belong to AlarmManager (W4).
+enum class Alarm {
+  None,
+  HeaterDeviation,    // PM-TC-02
+  PreHeatTimeout,     // PM-HT-01
+  MissingPulse,       // FDC-MP-01
+  PumpDownTimeout,    // PM-PD-01
+  GateInhibit,        // PM-GI-01
+  LeakCheckFail,      // PM-LK-01
+  MonitorWaferFail,   // PM-MON-02
+  CleanRequired,      // PM-CLN-01 (warning)
+  UnloadWaitTooLong,  // WT-01 (warning)
+};
+
+// Throttle valve mode.
+enum class TvMode { Open, PressureControl, PositionHold, Vent, Isolated };
+
+// "Outputs while in state" column of spec 2.1. The Soft PLC re-checks hard interlocks (W3).
+struct Outputs {
+  TvMode tv = TvMode::Open;
+  int n2Sccm = 0;                    // per carrier line
+  bool runAldCycles = false;         // RecipeExecutor may pulse ALD1 / ALD2
+  bool pressureAlarmMasked = false;  // 50 ms pulses are faster than the throttle valve
+  bool gateInhibit = false;
+};
+
 struct CmdResult {
   bool accepted = false;
   Reason reason = Reason::None;
@@ -34,5 +61,6 @@ struct CmdResult {
 
 std::string_view toString(PMState s) noexcept;
 std::string_view toString(Reason r) noexcept;
+std::string_view toString(Alarm a) noexcept;  // alarm code, e.g. "PM-HT-01"
 
 }  // namespace aldex::pmc
