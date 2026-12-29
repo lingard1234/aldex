@@ -30,4 +30,6 @@ enable_testing()
 include(GoogleTest)
 
 add_subdirectory(common)
+add_subdirectory(field)
 add_subdirectory(module/pmc)
+add_subdirectory(module/tmc)
