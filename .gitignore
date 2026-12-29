@@ -18,3 +18,7 @@ obj/
 .DS_Store
 # blackbox dumps from local runs
 data/blackbox/
+
+# Claude Code personal settings
+.claude/settings.local.json
+CLAUDE.local.md

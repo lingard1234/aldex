@@ -13,6 +13,7 @@ while IFS= read -r file; do
     *.md | docs/* | prototype/* | .gitignore | .gitmessage | .coderabbit.yaml) ;;
     .github/ISSUE_TEMPLATE/* | .github/workflows/create-branch.yml) ;;
     .github/workflows/images.yml) ;;
+    .claude/*) ;;
     infra/* | .github/workflows/infra-check.yml) infra=true ;;
     .github/workflows/ci.yml | .github/scripts/*) cpp=true csharp=true infra=true ;;
     Makefile) cpp=true csharp=true ;;
