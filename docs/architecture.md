@@ -34,6 +34,8 @@ flowchart TB
   MOD -- "센서 트레이스" --> MQTT
 ```
 
+- 지금은 Soft PLC와 Virtual Plant가 Module 프로세스 안에서 함께 돕니다. 로드맵이 W9까지 SimDriver로 연결하도록 정했기 때문입니다. PMC는 `IPlcDriver`만 쓰므로 프로세스를 나눌 때 제어 코드는 그대로입니다.
+- 메시지 형식은 [프로그램 사이의 통신](protocols.md)에 있습니다.
 - 장비 SW는 장비 PC에서 직접 실행하고, K3s에는 팹 쪽 시스템만 올립니다. 이유는 [ADR-002](adr/ADR-002-edge-vs-platform.md)에 있습니다.
 - PMC는 태그 이름만 압니다. 주소와 프로토콜은 드라이버가 맡으므로, 뒤에 물리 모델이 있든 실제 장치가 있든 제어 코드가 같습니다. 이유는 [ADR-001](adr/ADR-001-layers.md)에 있습니다.
 

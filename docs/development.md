@@ -4,9 +4,9 @@
 
 | 대상 | 필요한 것 |
 | --- | --- |
-| C++ (`common/`, `module/`) | CMake 3.24 이상, C++20 컴파일러(GCC 또는 Clang), Make |
+| C++ (`common/`, `field/`, `module/`) | CMake 3.24 이상, C++20 컴파일러(GCC 또는 Clang), Make |
 | 코드 검사 | clang-format 18, clang-tidy 18, `clang++` |
-| C# (`ctc/`) | .NET SDK 8 |
+| C# (`ctc/`, `mmi/`) | .NET SDK 8 |
 | 인프라 (`infra/`) | [infra/README.md](../infra/README.md) 참고 |
 
 첫 CMake 구성 때 GoogleTest 1.15.2를 GitHub에서 내려받으므로 네트워크가 필요합니다.
@@ -17,7 +17,9 @@
 make build    # C++ 빌드 (build/)
 make test     # C++ 빌드 + 전체 테스트
 make asan     # ASan + UBSan으로 빌드하고 테스트 (build-asan/)
-make ctc      # C# 테스트
+make ctc      # CTC 테스트
+make mmi      # MMI 테스트와 빌드
+make demo     # Module, CTC, MMI를 함께 실행
 make format   # C++, C# 코드 스타일 맞추기 (.NET SDK 필요)
 make lint     # clang-format, clang-tidy 검사 (CI와 같음)
 make clean    # 빌드 폴더 삭제

@@ -3,6 +3,7 @@
 | 문서 | 내용 |
 | --- | --- |
 | [architecture.md](architecture.md) | 계층, 프로세스 구성, 통신, 웨이퍼와 레시피 흐름 |
+| [protocols.md](protocols.md) | 장비 PC 프로그램 사이의 메시지 형식 |
 | [development.md](development.md) | 설치, 빌드, 테스트, 코드 규칙 |
 | [test-plan.md](test-plan.md) | 기능별 테스트 계획과 명세서끼리 어긋난 값 |
 | [adr/](adr/README.md) | 설계 결정과 그 이유 |
