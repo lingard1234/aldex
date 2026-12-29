@@ -22,6 +22,7 @@ jobs:
         with:
           fetch-depth: 0
       - run: shellcheck .github/scripts/*.sh
+      - run: node --test .claude/hooks/*.test.mjs
       - id: areas
         env:
           EVENT: ${{ github.event_name }}
