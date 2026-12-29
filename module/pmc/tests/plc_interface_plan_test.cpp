@@ -2,6 +2,7 @@
 #include <array>
 #include <fstream>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <span>
 #include <sstream>
@@ -10,6 +11,7 @@
 #include <vector>
 
 #include "aldex/common/IoMap.hpp"
+#include "aldex/common/SimDriver.hpp"
 #include "aldex/testing/Planned.hpp"
 
 // PIF-01 IO map
@@ -127,8 +129,39 @@ TEST(PIF01, AdjacentAddressesShareOnePollBlock) {
 }
 
 // PIF-02 driver
-TEST(PIF02, SimDriverReadsBackWordsAndBits) { ALDEX_PLANNED("W2", "what was written"); }
-TEST(PIF02, FailedConnectReturnsAStatus) { ALDEX_PLANNED("W2", "no exception"); }
+TEST(PIF02, SimDriverReadsBackWordsAndBits) {
+  const auto plc = std::make_unique<PlcMemory>();
+  SimDriver driver(*plc);
+  ASSERT_EQ(driver.connect(), PlcStatus::Ok);
+
+  const std::array<std::uint16_t, 2> words{1234, 65535};
+  ASSERT_EQ(driver.writeWords(IoArea::D, 1000, words), PlcStatus::Ok);
+  std::array<std::uint16_t, 2> readWords{};
+  ASSERT_EQ(driver.readWords(IoArea::D, 1000, readWords), PlcStatus::Ok);
+  EXPECT_EQ(readWords, words);
+
+  const std::array<bool, 3> bits{true, false, true};
+  ASSERT_EQ(driver.writeBits(IoArea::M, 100, bits), PlcStatus::Ok);
+  std::array<bool, 3> readBits{};
+  ASSERT_EQ(driver.readBits(IoArea::M, 100, readBits), PlcStatus::Ok);
+  EXPECT_EQ(readBits, bits);
+
+  // Out of range or the wrong kind of area is refused, not wrapped around.
+  EXPECT_EQ(driver.writeWords(IoArea::D, 65535, words), PlcStatus::BadAddress);
+  EXPECT_EQ(driver.readWords(IoArea::M, 0, readWords), PlcStatus::BadAddress);
+  EXPECT_EQ(driver.readBits(IoArea::D, 0, readBits), PlcStatus::BadAddress);
+}
+TEST(PIF02, FailedConnectReturnsAStatus) {
+  const auto plc = std::make_unique<PlcMemory>();
+  SimDriver driver(*plc);
+  std::array<std::uint16_t, 1> word{};
+  EXPECT_EQ(driver.readWords(IoArea::D, 0, word), PlcStatus::NotConnected);
+  driver.setReachable(false);
+  EXPECT_EQ(driver.connect(), PlcStatus::NotConnected);
+  driver.setReachable(true);
+  EXPECT_EQ(driver.connect(), PlcStatus::Ok);
+  EXPECT_EQ(driver.readWords(IoArea::D, 0, word), PlcStatus::Ok);
+}
 
 // PIF-03 polling and write queue
 TEST(PIF03, OneRequestPerBlockPerPoll) { ALDEX_PLANNED("W3", "request count equals block count"); }

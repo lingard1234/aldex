@@ -43,6 +43,8 @@ struct IoMap {
   std::vector<PollBlock> pollBlocks;
 
   [[nodiscard]] const IoTag* find(std::string_view tag) const;
+  // For a tag the program cannot run without. Throws std::invalid_argument naming it.
+  [[nodiscard]] const IoTag& at(std::string_view tag) const;
 };
 
 // A map with any error must not be used: the program refuses to start.

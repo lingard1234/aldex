@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <stdexcept>
 #include <utility>
 
 namespace aldex::common {
@@ -133,6 +134,12 @@ void buildPollBlocks(IoMapResult& result) {
 const IoTag* IoMap::find(std::string_view tag) const {
   const auto it = tags.find(tag);
   return it == tags.end() ? nullptr : &it->second;
+}
+
+const IoTag& IoMap::at(std::string_view tag) const {
+  const IoTag* found = find(tag);
+  if (found == nullptr) throw std::invalid_argument("unknown tag " + std::string(tag));
+  return *found;
 }
 
 IoMapResult loadIoMap(std::istream& csv, std::span<const std::string_view> requiredTags) {
