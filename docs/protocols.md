@@ -2,13 +2,13 @@
 
 장비 PC의 세 프로그램이 주고받는 메시지 형식입니다. 근거는 기능명세서 SYS-02입니다. 모두 `127.0.0.1`에서만 엽니다.
 
-| 구간 | 기본 포트 | 형식 | 먼저 연결하는 쪽 |
+| 구간 | 포트 (`config/aldex.yml`) | 형식 | 먼저 연결하는 쪽 |
 | --- | --- | --- | --- |
-| CTC ↔ Module, 명령과 응답 | 7101 | 길이 프리픽스 바이너리 | CTC |
-| CTC ↔ Module, 상태 (100 ms) | 7102 | 길이 프리픽스 바이너리 | CTC |
-| MMI ↔ CTC | 7201 | JSON 라인 | MMI |
+| CTC ↔ Module, 명령과 응답 | `module.command_port` | 길이 프리픽스 바이너리 | CTC |
+| CTC ↔ Module, 상태 (100 ms) | `module.state_port` | 길이 프리픽스 바이너리 | CTC |
+| MMI ↔ CTC | `ctc.mmi_port` | JSON 라인 | MMI |
 
-끊기면 연결했던 쪽이 0.5초마다 다시 시도합니다. 그래서 어떤 순서로 켜도 됩니다. 하트비트 감시(1초, 3회 누락)는 W5에 넣습니다.
+끊기면 연결했던 쪽이 `*_retry_ms`마다 다시 시도합니다. 그래서 어떤 순서로 켜도 됩니다. 하트비트 감시(1초, 3회 누락)는 W5에 넣습니다.
 
 ## CTC ↔ Module
 
@@ -39,12 +39,12 @@
 {"type":"reply","seq":1,"accepted":false,"reason":"NO_WAFER"}
 ```
 
-- 상태는 100 ms마다 보냅니다. 모듈이 끊겼으면 `online`이 `false`이고 값은 `null`입니다.
+- 상태는 `ctc.mmi_state_period_ms`마다 보냅니다. 모듈이 끊겼으면 `online`이 `false`이고 값은 `null`입니다.
 - PMC의 거절 사유는 그대로 전달합니다. 그 밖의 사유는 아래와 같습니다.
 
 | 사유 | 만든 쪽 | 뜻 |
 | --- | --- | --- |
 | `MODULE_OFFLINE` | CTC | Module 프로세스와 연결이 없음 |
-| `MODULE_TIMEOUT` | CTC | 1초 안에 응답이 없음 |
+| `MODULE_TIMEOUT` | CTC | `ctc.module_reply_timeout_ms` 안에 응답이 없음 |
 | `UNKNOWN_MODULE`, `UNKNOWN_COMMAND` | Module | 없는 모듈이나 명령 |
 | `BAD_MESSAGE` | CTC, Module | 형식이 잘못됨 |

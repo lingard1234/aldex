@@ -4,7 +4,7 @@ namespace Aldex.Mmi;
 
 internal static class Program
 {
-    // Usage: Aldex.Mmi [ctc port]
+    // Usage: Aldex.Mmi [config file]
     [STAThread]
     public static int Main(string[] args) => BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
 

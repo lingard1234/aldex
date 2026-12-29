@@ -16,9 +16,8 @@ public interface ICtcClient
 }
 
 /// <summary>Connection to the CTC. Keeps reconnecting. Events are raised on a background thread.</summary>
-public sealed class CtcClient(int port) : ICtcClient
+public sealed class CtcClient(int port, TimeSpan retryDelay) : ICtcClient
 {
-    private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(500);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly SemaphoreSlim _oneLineAtATime = new(1);
@@ -50,7 +49,7 @@ public sealed class CtcClient(int port) : ICtcClient
                 _stream = null;
                 Disconnected?.Invoke();
             }
-            await Task.Delay(RetryDelay, ct);
+            await Task.Delay(retryDelay, ct);
         }
     }
 

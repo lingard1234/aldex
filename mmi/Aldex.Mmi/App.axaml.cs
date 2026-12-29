@@ -14,8 +14,8 @@ public sealed class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var port = desktop.Args is [var text, ..] ? int.Parse(text) : 7201;
-            var ctc = new CtcClient(port);
+            var config = Config.Load(desktop.Args is [var file, ..] ? file : "config/aldex.yml");
+            var ctc = new CtcClient(config.Ctc.MmiPort, TimeSpan.FromMilliseconds(config.Mmi.CtcRetryMs));
             desktop.MainWindow = new MainWindow
             {
                 DataContext = new MainViewModel(ctc, action => Dispatcher.UIThread.Post(action)),

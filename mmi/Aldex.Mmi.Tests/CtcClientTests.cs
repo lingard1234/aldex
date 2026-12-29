@@ -19,7 +19,7 @@ public class CtcClientTests
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
-        var client = new CtcClient(((IPEndPoint)listener.LocalEndpoint).Port);
+        var client = new CtcClient(((IPEndPoint)listener.LocalEndpoint).Port, TimeSpan.FromMilliseconds(50));
         var state = new TaskCompletionSource<IReadOnlyList<ModuleStatus>>();
         var reply = new TaskCompletionSource<CommandReply>();
         var disconnected = new TaskCompletionSource();

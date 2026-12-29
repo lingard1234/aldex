@@ -10,6 +10,8 @@ namespace Aldex.Ctc.Tests;
 /// <summary>A fake Module process and a fake MMI around the real CTC, over real sockets.</summary>
 public sealed class CommandPathTests : IAsyncDisposable
 {
+    private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(50);
+
     private readonly CancellationTokenSource _stop = new(TimeSpan.FromSeconds(20));
     private readonly TcpListener _commands = new(IPAddress.Loopback, 0);
     private readonly TcpListener _states = new(IPAddress.Loopback, 0);
@@ -22,8 +24,8 @@ public sealed class CommandPathTests : IAsyncDisposable
     {
         _commands.Start();
         _states.Start();
-        var link = new ModuleLink(PortOf(_commands), PortOf(_states));
-        var server = new MmiServer(0, link);
+        var link = new ModuleLink(PortOf(_commands), PortOf(_states), Short, 5 * Short);
+        var server = new MmiServer(0, Short, link);
         server.Start();
         _ctc = Task.WhenAll(link.RunAsync(_stop.Token), server.RunAsync(_stop.Token));
         _mmi.Connect(IPAddress.Loopback, server.Port);

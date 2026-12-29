@@ -7,11 +7,8 @@ namespace Aldex.Ctc.Module;
 /// Connection to the Module process: one socket for command and reply, one for the state stream.
 /// Keeps reconnecting, so the programs can start in any order. Heartbeat supervision is SYS-02 (W5).
 /// </summary>
-public sealed class ModuleLink(int commandPort, int statePort)
+public sealed class ModuleLink(int commandPort, int statePort, TimeSpan retryDelay, TimeSpan replyTimeout)
 {
-    private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(500);
-    private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(1);
-
     private readonly SemaphoreSlim _oneCommandAtATime = new(1);
     private volatile Session? _session;
     private volatile ModuleState? _state;
@@ -44,7 +41,7 @@ public sealed class ModuleLink(int commandPort, int statePort)
                 _session = null;
                 _state = null;
             }
-            await Task.Delay(RetryDelay, ct);
+            await Task.Delay(retryDelay, ct);
         }
     }
 
@@ -57,7 +54,7 @@ public sealed class ModuleLink(int commandPort, int statePort)
             if (_session is not { } session) return new CommandReply(false, "MODULE_OFFLINE");
             var stream = session.Commands;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(ReplyTimeout);
+            timeout.CancelAfter(replyTimeout);
             try
             {
                 var seq = ++_seq;

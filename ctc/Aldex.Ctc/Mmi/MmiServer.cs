@@ -8,12 +8,10 @@ using Aldex.Ctc.Module;
 namespace Aldex.Ctc.Mmi;
 
 /// <summary>
-/// JSON lines for the MMI: state every 100 ms, and a reply to each command. Layout: docs/protocols.md.
+/// JSON lines for the MMI: state at a fixed period, and a reply to each command. Layout: docs/protocols.md.
 /// </summary>
-public sealed class MmiServer(int port, ModuleLink module)
+public sealed class MmiServer(int port, TimeSpan statePeriod, ModuleLink module)
 {
-    private static readonly TimeSpan StatePeriod = TimeSpan.FromMilliseconds(100);
-
     private readonly TcpListener _listener = new(IPAddress.Loopback, port);
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
@@ -62,7 +60,7 @@ public sealed class MmiServer(int port, ModuleLink module)
 
     private async Task SendStatesAsync(Connection connection, CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(StatePeriod);
+        using var timer = new PeriodicTimer(statePeriod);
         do
         {
             await connection.WriteLineAsync(StateLine(module.State), ct);

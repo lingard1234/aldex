@@ -1,0 +1,43 @@
+using YamlDotNet.Core;
+using YamlDotNet.Serialization;
+using YamlDotNet.Serialization.NamingConventions;
+
+namespace Aldex.Ctc;
+
+/// <summary>
+/// The parts of config/aldex.yml the CTC uses. There are no defaults: a missing key stops the start.
+/// </summary>
+public sealed class Config
+{
+    public required ModuleSection Module { get; init; }
+    public required CtcSection Ctc { get; init; }
+
+    public sealed class ModuleSection
+    {
+        public required ushort CommandPort { get; init; }
+        public required ushort StatePort { get; init; }
+    }
+
+    public sealed class CtcSection
+    {
+        public required ushort MmiPort { get; init; }
+        public required ushort MmiStatePeriodMs { get; init; }
+        public required ushort ModuleRetryMs { get; init; }
+        public required ushort ModuleReplyTimeoutMs { get; init; }
+    }
+
+    /// <summary>Throws YamlException for a missing key or an unusable value.</summary>
+    public static Config Load(string file) => Parse(File.ReadAllText(file));
+
+    public static Config Parse(string yaml)
+    {
+        var config = new DeserializerBuilder()
+            .WithNamingConvention(UnderscoredNamingConvention.Instance)
+            .WithEnforceRequiredMembers()
+            .IgnoreUnmatchedProperties() // sections and keys of the other programs
+            .Build()
+            .Deserialize<Config>(yaml);
+        if (config.Ctc.MmiStatePeriodMs == 0) throw new YamlException("ctc.mmi_state_period_ms must not be 0");
+        return config;
+    }
+}

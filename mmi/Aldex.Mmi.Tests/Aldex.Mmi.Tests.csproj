@@ -1,8 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
@@ -12,5 +9,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Aldex.Mmi.Core/Aldex.Mmi.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../config/aldex.yml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

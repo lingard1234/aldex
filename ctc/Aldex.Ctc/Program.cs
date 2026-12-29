@@ -1,10 +1,11 @@
-// CTC process. Usage: Aldex.Ctc [module command port] [module state port] [mmi port]
+// CTC process. Usage: Aldex.Ctc [config file]
 // So far it only passes commands and state between the MMI and the module.
 // W5 adds jobs, the scheduler, alarms and soft interlocks.
+using Aldex.Ctc;
 using Aldex.Ctc.Mmi;
 using Aldex.Ctc.Module;
 
-int Port(int index, int fallback) => args.Length > index ? int.Parse(args[index]) : fallback;
+var config = Config.Load(args is [var file, ..] ? file : "config/aldex.yml");
 
 using var stop = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>
@@ -13,8 +14,12 @@ Console.CancelKeyPress += (_, e) =>
     stop.Cancel();
 };
 
-var module = new ModuleLink(Port(0, 7101), Port(1, 7102));
-var mmi = new MmiServer(Port(2, 7201), module);
+var module = new ModuleLink(
+    config.Module.CommandPort,
+    config.Module.StatePort,
+    TimeSpan.FromMilliseconds(config.Ctc.ModuleRetryMs),
+    TimeSpan.FromMilliseconds(config.Ctc.ModuleReplyTimeoutMs));
+var mmi = new MmiServer(config.Ctc.MmiPort, TimeSpan.FromMilliseconds(config.Ctc.MmiStatePeriodMs), module);
 mmi.Start();
 Console.WriteLine($"CTC: MMI port {mmi.Port}");
 try

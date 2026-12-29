@@ -1,0 +1,14 @@
+# 장비 PC의 세 프로그램(Module, CTC, MMI)이 함께 읽는 설정. 시작할 때 한 번 읽으므로 바꾸면 다시 켠다.
+# 키가 빠졌거나 값이 잘못되면 시작하지 않는다. 항목의 뜻은 docs/development.md의 "설정"에 있다.
+module:
+  io_map: ../common/io_map.csv # 이 파일 기준 경로
+  command_port: 7101
+  state_port: 7102
+  state_period_ms: 100 # 10의 배수
+ctc:
+  mmi_port: 7201
+  mmi_state_period_ms: 100
+  module_retry_ms: 500
+  module_reply_timeout_ms: 1000
+mmi:
+  ctc_retry_ms: 500
