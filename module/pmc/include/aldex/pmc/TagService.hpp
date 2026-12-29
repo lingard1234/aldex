@@ -17,9 +17,12 @@ public:
   // Refreshes the image, one request per block. On failure the old values stay.
   [[nodiscard]] common::PlcStatus poll();
 
-  // Both throw std::invalid_argument for a tag that is not in the map.
+  // All three throw std::invalid_argument for a tag that is not in the map.
   [[nodiscard]] double value(std::string_view tag) const;
-  // False if the value does not fit the tag or the PLC did not take it.
+  // Whether the tag can hold the value at all, to check setpoints at start.
+  [[nodiscard]] bool fits(std::string_view tag, double value) const;
+  // False if the value does not fit the tag or the PLC did not take it. The image then keeps the
+  // old value, so it never shows something the PLC does not have.
   [[nodiscard]] bool write(std::string_view tag, double value);
 
 private:

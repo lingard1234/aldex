@@ -18,6 +18,7 @@ struct PmSnapshot {
 class PMCController {
 public:
   // module is the tag prefix, e.g. "PM1". tags must outlive the controller.
+  // Throws std::invalid_argument if the IO map cannot hold the heater setpoint.
   PMCController(std::string module, TagService& tags);
 
   CmdResult handle(Cmd c) { return machine_.onCommand(c, ctx_); }

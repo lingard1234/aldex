@@ -29,6 +29,7 @@ demo: build
 	@build/module/app/aldex_module & module=$$!; \
 	dotnet ctc/Aldex.Ctc/bin/Debug/net8.0/Aldex.Ctc.dll & ctc=$$!; \
 	trap 'kill $$module $$ctc 2>/dev/null' EXIT; trap 'exit 130' INT TERM; \
+	sleep 1; kill -0 $$module && kill -0 $$ctc || { echo "Module이나 CTC가 시작하지 못했습니다" >&2; exit 1; }; \
 	dotnet mmi/Aldex.Mmi/bin/Debug/net8.0/Aldex.Mmi.dll
 clean:
 	rm -rf build build-asan build-lint

@@ -37,6 +37,11 @@ public sealed class Config
             .IgnoreUnmatchedProperties() // sections and keys of the other programs
             .Build()
             .Deserialize<Config>(yaml);
+        // Port 0 would open a random port that the MMI cannot know.
+        if (config.Module.CommandPort == 0 || config.Module.StatePort == 0 || config.Ctc.MmiPort == 0)
+        {
+            throw new YamlException("a port must not be 0");
+        }
         if (config.Ctc.MmiStatePeriodMs == 0) throw new YamlException("ctc.mmi_state_period_ms must not be 0");
         return config;
     }

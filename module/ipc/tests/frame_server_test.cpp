@@ -36,6 +36,7 @@ public:
   [[nodiscard]] Bytes receive() const {
     std::array<std::uint8_t, 256> chunk{};
     const ssize_t size = ::recv(fd_, chunk.data(), chunk.size(), 0);
+    EXPECT_GE(size, 0) << "timed out: neither data nor a closed connection";
     return size > 0 ? Bytes(chunk.begin(), chunk.begin() + size) : Bytes{};
   }
 

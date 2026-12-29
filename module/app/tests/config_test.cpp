@@ -51,7 +51,14 @@ TEST(Config, ErrorNamesTheKey) {
             std::string::npos);
   EXPECT_NE(replaced("command_port: 1", "command_port: abc").find("module.command_port"),
             std::string::npos);
-  EXPECT_NE(replaced("100", "15").find("module.state_period_ms"), std::string::npos);
+  for (const char* bad : {"0", "65536"}) {
+    EXPECT_NE(replaced("command_port: 1", std::string("command_port: ") + bad), "") << bad;
+  }
+  EXPECT_EQ(replaced("command_port: 1", "command_port: 65535"), "");
+  for (const char* bad : {"0", "9", "11"}) {
+    EXPECT_NE(replaced("100", bad).find("module.state_period_ms"), std::string::npos) << bad;
+  }
+  EXPECT_EQ(replaced("100", "10"), "");
   EXPECT_NE(errorOf("ctc: {}").find("section module"), std::string::npos);
 }
 

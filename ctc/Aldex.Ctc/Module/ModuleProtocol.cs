@@ -17,6 +17,8 @@ public sealed record ModuleState(string Module, string State, double HeaterC, do
 /// </summary>
 public static class ModuleProtocol
 {
+    public const int MaxTextBytes = byte.MaxValue;
+
     private const int HeaderSize = 6; // type + seq
     private const int MaxLength = 65_536;
 
@@ -71,7 +73,7 @@ public static class ModuleProtocol
     private static byte[] Text(string value)
     {
         var bytes = Encoding.UTF8.GetBytes(value);
-        if (bytes.Length > byte.MaxValue) throw new ArgumentException("text longer than 255 bytes", nameof(value));
+        if (bytes.Length > MaxTextBytes) throw new ArgumentException($"text longer than {MaxTextBytes} bytes", nameof(value));
         return [(byte)bytes.Length, .. bytes];
     }
 

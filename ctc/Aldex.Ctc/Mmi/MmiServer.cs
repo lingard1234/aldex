@@ -89,6 +89,11 @@ public sealed class MmiServer(int port, TimeSpan statePeriod, ModuleLink module)
             command = (string)message["command"]!;
             ArgumentNullException.ThrowIfNull(target);
             ArgumentNullException.ThrowIfNull(command);
+            if (Encoding.UTF8.GetByteCount(target) > ModuleProtocol.MaxTextBytes ||
+                Encoding.UTF8.GetByteCount(command) > ModuleProtocol.MaxTextBytes)
+            {
+                return (seq, new CommandReply(false, "BAD_MESSAGE"));
+            }
         }
         catch (Exception e) when (e is JsonException or NullReferenceException or InvalidOperationException
             or FormatException or ArgumentException)

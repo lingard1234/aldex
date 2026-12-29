@@ -1,5 +1,6 @@
 #include "aldex/pmc/PMCController.hpp"
 
+#include <stdexcept>
 #include <utility>
 
 namespace aldex::pmc {
@@ -10,7 +11,12 @@ PMCController::PMCController(std::string module, TagService& tags)
       heaterPv_(module_ + ".Heater.TempPV"),
       heaterSv_(module_ + ".Heater.TempSV"),
       pressure_(module_ + ".Chamber.Pressure"),
-      gateClosed_(module_ + ".Gate.Closed") {}
+      gateClosed_(module_ + ".Gate.Closed") {
+  // Retrying every tick would never help, so refuse to start.
+  if (!tags_.fits(heaterSv_, ctx_.heaterSetC)) {
+    throw std::invalid_argument(heaterSv_ + " cannot hold the setpoint: check its scale");
+  }
+}
 
 void PMCController::tick(int dtMs) {
   ctx_.heaterC = tags_.value(heaterPv_);

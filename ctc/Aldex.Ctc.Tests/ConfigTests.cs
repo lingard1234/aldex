@@ -16,7 +16,10 @@ public class ConfigTests
 
     [Theory]
     [InlineData("mmi_port: 3, ", "")]
-    [InlineData("mmi_port: 3", "mmi_port: 70000")]
+    [InlineData("mmi_port: 3", "mmi_port: 0")]
+    [InlineData("command_port: 1", "command_port: 0")]
+    [InlineData("state_port: 2", "state_port: 0")]
+    [InlineData("mmi_port: 3", "mmi_port: 65536")]
     [InlineData("mmi_port: 3", "mmi_port: abc")]
     [InlineData("mmi_state_period_ms: 100", "mmi_state_period_ms: 0")]
     public void BadValue_IsRejected(string from, string to)

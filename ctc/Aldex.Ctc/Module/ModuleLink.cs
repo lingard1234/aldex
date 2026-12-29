@@ -45,7 +45,10 @@ public sealed class ModuleLink(int commandPort, int statePort, TimeSpan retryDel
         }
     }
 
-    /// <summary>Never throws for a lost module: the reason says what happened.</summary>
+    /// <summary>
+    /// Never throws for a lost module: the reason says what happened. ct only cancels the wait for
+    /// earlier commands; one that was sent runs until its reply or the timeout.
+    /// </summary>
     public async Task<CommandReply> SendAsync(string module, string command, CancellationToken ct)
     {
         await _oneCommandAtATime.WaitAsync(ct);
@@ -53,15 +56,16 @@ public sealed class ModuleLink(int commandPort, int statePort, TimeSpan retryDel
         {
             if (_session is not { } session) return new CommandReply(false, "MODULE_OFFLINE");
             var stream = session.Commands;
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(replyTimeout);
+            // Not linked to ct: a caller that leaves must not stop the read in the middle of a frame,
+            // which would make the socket unusable for the next command.
+            using var timeout = new CancellationTokenSource(replyTimeout);
             try
             {
                 var seq = ++_seq;
                 await stream.WriteAsync(ModuleProtocol.EncodeCommand(seq, module, command), timeout.Token);
                 return await ReadReplyAsync(stream, seq, timeout.Token);
             }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            catch (OperationCanceledException)
             {
                 // The read may have stopped in the middle of a frame, so the socket is unusable.
                 session.Close();

@@ -4,6 +4,7 @@
 
 #include <fstream>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -52,6 +53,11 @@ TEST_F(ModuleAppTest, SetpointReachesThePlantAndComesBack) {
   EXPECT_NEAR(app_->state().chamberTorr, 0.02, 1e-6);
 }
 
+TEST_F(ModuleAppTest, ScaleThatCannotHoldTheSetpointStopsTheStart) {
+  io_.map.tags.find("PM1.Heater.TempSV")->second.scale = 0.001;
+  EXPECT_THROW(app::ModuleApp{io_.map}, std::invalid_argument);
+}
+
 TEST_F(ModuleAppTest, CommandChangesTheReportedState) {
   ticks(2);
   EXPECT_EQ(app_->state().state, "IDLE");
@@ -64,11 +70,15 @@ TEST_F(ModuleAppTest, CommandChangesTheReportedState) {
 TEST_F(ModuleAppTest, RejectionCarriesTheReason) {
   ticks(2);
   EXPECT_EQ(send("PM1", "RUN"), reply(false, "NO_WAFER"));
+  EXPECT_EQ(app_->state().state, "IDLE");
   EXPECT_EQ(send("PM1", "FLY"), reply(false, "UNKNOWN_COMMAND"));
-  EXPECT_EQ(send("PM9", "RUN"), reply(false, "UNKNOWN_MODULE"));
+  EXPECT_EQ(app_->state().state, "IDLE");
+  EXPECT_EQ(send("PM9", "DISABLE"), reply(false, "UNKNOWN_MODULE"));
+  EXPECT_EQ(app_->state().state, "IDLE");
 }
 
 TEST_F(ModuleAppTest, MalformedCommandIsAnswered) {
   EXPECT_EQ(app_->handle({.type = ipc::MessageType::Command, .seq = 5, .payload = {9}}),
             reply(false, "BAD_MESSAGE"));
+  EXPECT_EQ(app_->state().state, "IDLE");
 }

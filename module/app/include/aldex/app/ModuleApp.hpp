@@ -16,7 +16,8 @@ class ModuleApp {
 public:
   static constexpr int kTickMs = 10;
 
-  // Throws std::invalid_argument if the map lacks a tag the PLC uses. map must outlive the app.
+  // Throws std::invalid_argument if the map lacks a needed tag or cannot hold the setpoint. map
+  // must outlive the app.
   explicit ModuleApp(const common::IoMap& map);
 
   // 10 ms: 10 PLC scans with 10 plant steps each, then one PMC tick.

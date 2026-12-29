@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json.Nodes;
@@ -15,6 +16,7 @@ public sealed class CommandPathTests : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new(TimeSpan.FromSeconds(20));
     private readonly TcpListener _commands = new(IPAddress.Loopback, 0);
     private readonly TcpListener _states = new(IPAddress.Loopback, 0);
+    private readonly ModuleLink _link;
     private readonly Task _ctc;
     private readonly TcpClient _mmi = new();
     private readonly StreamReader _reader;
@@ -24,10 +26,10 @@ public sealed class CommandPathTests : IAsyncDisposable
     {
         _commands.Start();
         _states.Start();
-        var link = new ModuleLink(PortOf(_commands), PortOf(_states), Short, 5 * Short);
-        var server = new MmiServer(0, Short, link);
+        _link = new ModuleLink(PortOf(_commands), PortOf(_states), Short, 5 * Short);
+        var server = new MmiServer(0, Short, _link);
         server.Start();
-        _ctc = Task.WhenAll(link.RunAsync(_stop.Token), server.RunAsync(_stop.Token));
+        _ctc = Task.WhenAll(_link.RunAsync(_stop.Token), server.RunAsync(_stop.Token));
         _mmi.Connect(IPAddress.Loopback, server.Port);
         _reader = new StreamReader(_mmi.GetStream());
         _writer = new StreamWriter(_mmi.GetStream()) { AutoFlush = true };
@@ -57,9 +59,7 @@ public sealed class CommandPathTests : IAsyncDisposable
         await _writer.WriteLineAsync("""{"type":"command","seq":42,"module":"PM1","command":"RUN"}""");
         var command = await ModuleProtocol.ReadFrameAsync(commands.GetStream(), _stop.Token);
         Assert.Equal(ModuleProtocol.EncodeCommand(command.Seq, "PM1", "RUN")[10..], command.Payload);
-        var answer = ModuleProtocolTests.Reply.ToArray();
-        BitConverter.TryWriteBytes(answer.AsSpan(6), command.Seq);
-        await commands.GetStream().WriteAsync(answer, _stop.Token);
+        await commands.GetStream().WriteAsync(ReplyTo(command.Seq), _stop.Token);
 
         await AssertReplyAsync(42, "NO_WAFER");
     }
@@ -93,6 +93,36 @@ public sealed class CommandPathTests : IAsyncDisposable
         await AssertReplyAsync(1, "MODULE_TIMEOUT");
     }
 
+    [Fact]
+    public async Task MmiLeavingDuringACommand_DoesNotBreakTheNextOne()
+    {
+        using var commands = await _commands.AcceptTcpClientAsync(_stop.Token);
+        using var states = await _states.AcceptTcpClientAsync(_stop.Token);
+        await states.GetStream().WriteAsync(ModuleProtocolTests.State, _stop.Token);
+        await NextAsync(m => (string?)m["type"] == "state" && (bool)Pm1(m)["online"]!);
+
+        using var gone = new CancellationTokenSource();
+        var first = _link.SendAsync("PM1", "RUN", gone.Token);
+        var firstSeq = (await ModuleProtocol.ReadFrameAsync(commands.GetStream(), _stop.Token)).Seq;
+        var answer = ReplyTo(firstSeq);
+        await commands.GetStream().WriteAsync(answer.AsMemory(0, 7), _stop.Token); // half a frame
+        await gone.CancelAsync();
+        await commands.GetStream().WriteAsync(answer.AsMemory(7), _stop.Token);
+        Assert.Equal("NO_WAFER", (await first).Reason);
+
+        var second = _link.SendAsync("PM1", "RUN", _stop.Token);
+        var secondSeq = (await ModuleProtocol.ReadFrameAsync(commands.GetStream(), _stop.Token)).Seq;
+        await commands.GetStream().WriteAsync(ReplyTo(secondSeq), _stop.Token);
+        Assert.Equal("NO_WAFER", (await second).Reason);
+    }
+
+    [Fact]
+    public async Task TextTooLongForTheModule_IsAnsweredWithItsSeq()
+    {
+        await _writer.WriteLineAsync($$"""{"type":"command","seq":3,"module":"PM1","command":"{{new string('A', 256)}}"}""");
+        await AssertReplyAsync(3, "BAD_MESSAGE");
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("{}")]
@@ -106,6 +136,13 @@ public sealed class CommandPathTests : IAsyncDisposable
     }
 
     private static int PortOf(TcpListener listener) => ((IPEndPoint)listener.LocalEndpoint).Port;
+
+    private static byte[] ReplyTo(uint seq)
+    {
+        var answer = ModuleProtocolTests.Reply.ToArray();
+        BinaryPrimitives.WriteUInt32LittleEndian(answer.AsSpan(6), seq);
+        return answer;
+    }
 
     private static JsonNode Pm1(JsonNode message) => message["modules"]![0]!;
 
