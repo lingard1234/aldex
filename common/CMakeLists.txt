@@ -1,5 +1,6 @@
-add_library(aldex_common INTERFACE)
-target_include_directories(aldex_common INTERFACE include)
+add_library(aldex_common src/IoMap.cpp)
+target_include_directories(aldex_common PUBLIC include)
+target_link_libraries(aldex_common PRIVATE aldex_warnings)
 
 # Test helpers shared by every module. Not part of the product.
 add_library(aldex_testing INTERFACE)

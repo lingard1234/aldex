@@ -1,17 +1,128 @@
 // PC to PLC interface: IO map, driver, polling, handshake, heartbeat (W2-W4).
+#include <array>
+#include <fstream>
+#include <limits>
+#include <optional>
+#include <span>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "aldex/common/IoMap.hpp"
 #include "aldex/testing/Planned.hpp"
 
 // PIF-01 IO map
+namespace {
+
+using namespace aldex::common;
+
+IoMapResult load(const std::string& rows, std::span<const std::string_view> required = {}) {
+  std::istringstream csv("Tag,Area,Addr,Type,Scale,Dir,설명\n" + rows);
+  return loadIoMap(csv, required);
+}
+
+// Exactly one error, and it names what is wrong.
+void expectOneError(const IoMapResult& r, const std::string& text) {
+  ASSERT_EQ(r.errors.size(), 1u);
+  EXPECT_NE(r.errors[0].find(text), std::string::npos) << r.errors[0];
+}
+
+}  // namespace
+
 TEST(PIF01, LoadsTagAddressTypeAndScale) {
-  ALDEX_PLANNED("W2", "PM1.Heater.TempPV is D1000, INT16, 0.1 C");
+  std::ifstream csv(ALDEX_IO_MAP_CSV);
+  ASSERT_TRUE(csv.is_open());
+  const IoMapResult r = loadIoMap(csv);
+  ASSERT_TRUE(r.ok()) << r.errors[0];
+
+  const IoTag* temp = r.map.find("PM1.Heater.TempPV");
+  ASSERT_NE(temp, nullptr);
+  EXPECT_EQ(temp->area, IoArea::D);
+  EXPECT_EQ(temp->addr, 1000);
+  EXPECT_EQ(temp->type, IoType::Int16);
+  EXPECT_DOUBLE_EQ(temp->scale, 0.1);
+  EXPECT_EQ(temp->unit, "℃");
+  EXPECT_EQ(temp->dir, IoDir::Read);
+
+  const IoTag* pressure = r.map.find("PM1.Chamber.Pressure");
+  ASSERT_NE(pressure, nullptr);
+  EXPECT_EQ(pressure->type, IoType::Real32);
+  EXPECT_DOUBLE_EQ(pressure->scale, 1.0);
+  EXPECT_EQ(pressure->unit, "Torr");
+
+  const IoTag* valve = r.map.find("PM1.Valve.ALD1.Open");
+  ASSERT_NE(valve, nullptr);
+  EXPECT_EQ(valve->area, IoArea::M);
+  EXPECT_EQ(valve->type, IoType::Bit);
+  EXPECT_EQ(valve->unit, "");
+  EXPECT_EQ(valve->dir, IoDir::Write);
 }
-TEST(PIF01, DuplicateAddressFails) { ALDEX_PLANNED("W2", "PIF-T5"); }
-TEST(PIF01, OverlappingWordsFail) { ALDEX_PLANNED("W2", "a REAL32 at D1010 also occupies D1011"); }
+// PIF-T5
+TEST(PIF01, DuplicateAddressFails) {
+  expectOneError(load("A,D,1000,INT16,-,R,\nB,D,1000,INT16,-,W,\n"), "D1000");
+  // The same number in another area is another address.
+  EXPECT_TRUE(load("A,M,100,BIT,-,R,\nB,X,100,BIT,-,R,\n").ok());
+}
+TEST(PIF01, DuplicateTagFails) {
+  expectOneError(load("A,D,1000,INT16,-,R,\nA,D,1001,INT16,-,R,\n"), "A");
+}
+TEST(PIF01, OverlappingWordsFail) {
+  expectOneError(load("A,D,1010,REAL32,-,R,\nB,D,1011,INT16,-,R,\n"), "D1011");
+  EXPECT_TRUE(load("A,D,1010,REAL32,-,R,\nB,D,1012,INT16,-,R,\n").ok());
+}
 TEST(PIF01, ValueOutsideTypeRangeFails) {
-  ALDEX_PLANNED("W2", "a scaled value that does not fit INT16");
+  const IoMapResult r = load("A,D,1000,INT16,0.1 ℃,W,\n");
+  ASSERT_TRUE(r.ok());
+  const IoTag& tag = *r.map.find("A");
+  EXPECT_EQ(toInt16(tag, 300.0), 3000);
+  EXPECT_EQ(toInt16(tag, 3276.7), 32767);
+  EXPECT_EQ(toInt16(tag, 3276.8), std::nullopt);
+  EXPECT_EQ(toInt16(tag, -3276.8), -32768);
+  EXPECT_EQ(toInt16(tag, -3276.9), std::nullopt);
+  EXPECT_EQ(toInt16(tag, std::numeric_limits<double>::quiet_NaN()), std::nullopt);
 }
-TEST(PIF01, UnknownTagFails) { ALDEX_PLANNED("W2", "reported at start, not at first use"); }
-TEST(PIF01, AdjacentAddressesShareOnePollBlock) { ALDEX_PLANNED("W2", "fewer requests per poll"); }
+TEST(PIF01, UnknownTagFails) {
+  constexpr std::array<std::string_view, 2> kRequired{"A", "PM1.Typo"};
+  expectOneError(load("A,D,1000,INT16,-,R,\n", kRequired), "PM1.Typo");
+}
+TEST(PIF01, InvalidRowsFail) {
+  for (const char* row : {
+           "A,Z,1,INT16,-,R,",       // unknown area
+           "A,D,1,INT32,-,R,",       // unknown type
+           "A,D,1,INT16,-,RW,",      // unknown direction
+           "A,D,-1,INT16,-,R,",      // negative address
+           "A,D,12x,INT16,-,R,",     // not a number
+           "A,D,65535,REAL32,-,R,",  // second word is past the last address
+           "A,D,1,INT16,0 C,R,",     // zero scale cannot be inverted
+           "A,D,1,BIT,-,R,",         // bit in the word area
+           "A,M,1,INT16,-,R,",       // word in a bit area
+           ",D,1,INT16,-,R,",        // no name
+           "A,D,1,INT16",            // missing columns
+       }) {
+    const IoMapResult r = load(std::string(row) + "\n");
+    EXPECT_EQ(r.errors.size(), 1u) << row;
+  }
+  std::istringstream empty("");
+  EXPECT_FALSE(loadIoMap(empty).ok());
+}
+TEST(PIF01, ReadsCsvSavedByExcel) {  // BOM, CRLF, blank last line
+  std::istringstream csv(
+      "\xEF\xBB\xBFTag,Area,Addr,Type,Scale,Dir,설명\r\nA,D,1,INT16,-,R,\"a, b\"\r\n\r\n");
+  const IoMapResult r = loadIoMap(csv);
+  ASSERT_TRUE(r.ok()) << r.errors[0];
+  EXPECT_EQ(r.map.find("A")->description, "a, b");
+}
+TEST(PIF01, AdjacentAddressesShareOnePollBlock) {
+  // Rows out of order on purpose. The REAL32 takes D1001 and D1002.
+  const IoMapResult r = load(
+      "C,D,1003,INT16,-,R,\nA,D,1000,INT16,-,R,\nB,D,1001,REAL32,-,R,\n"
+      "Gap,D,1005,INT16,-,R,\nBit,M,1004,BIT,-,R,\n");
+  ASSERT_TRUE(r.ok()) << r.errors[0];
+  const std::vector<PollBlock> expected{
+      {IoArea::D, 1000, 4}, {IoArea::D, 1005, 1}, {IoArea::M, 1004, 1}};
+  EXPECT_EQ(r.map.pollBlocks, expected);
+}
 
 // PIF-02 driver
 TEST(PIF02, SimDriverReadsBackWordsAndBits) { ALDEX_PLANNED("W2", "what was written"); }
