@@ -1,2 +1,5 @@
 BasedOnStyle: Google
 ColumnLimit: 100
+AccessModifierOffset: -2
+AllowShortCaseLabelsOnASingleLine: true
+IncludeBlocks: Preserve

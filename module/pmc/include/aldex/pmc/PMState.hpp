@@ -6,8 +6,20 @@
 namespace aldex::pmc {
 
 enum class PMState {
-  Idle, Heat, Stab, Ald, Post, Pump, Done,
-  Hold, Disabled, Clean, LkHold, Season, Monitor, MonWait,
+  Idle,
+  Heat,
+  Stab,
+  Ald,
+  Post,
+  Pump,
+  Done,
+  Hold,
+  Disabled,
+  Clean,
+  LkHold,
+  Season,
+  Monitor,
+  MonWait,
 };
 
 enum class Cmd { Run, Abort, Enable, Disable, StartPm, Approve, GateReq };
@@ -17,12 +29,18 @@ enum class WaferResult { None, Complete, CompleteWithAlarm, Partial, NotProcesse
 // Rejection reason codes shown on the MMI (spec 2.3).
 enum class Reason {
   None,
-  NotIdle, NoWafer, GateOpen,
+  NotIdle,
+  NoWafer,
+  GateOpen,
   NotAbortable,
-  FaultActive, CleanRequired, WaitApproval,
+  FaultActive,
+  CleanRequired,
+  WaitApproval,
   WaferInside,
   NotWaiting,
-  Il05Pressure, Il05Valve, Il09OtherGate,
+  Il05Pressure,
+  Il05Valve,
+  Il09OtherGate,
 };
 
 // Alarms raised by the state machine itself (spec 4.3). Pulse-level FDC warnings belong to

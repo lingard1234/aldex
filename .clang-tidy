@@ -4,5 +4,7 @@ Checks: >
   performance-*,
   modernize-*,
   -modernize-use-trailing-return-type,
-  -bugprone-easily-swappable-parameters
-WarningsAsErrors: ''
+  -bugprone-easily-swappable-parameters,
+  -performance-enum-size
+WarningsAsErrors: '*'
+HeaderFilterRegex: '/(common|module|field)/.*'

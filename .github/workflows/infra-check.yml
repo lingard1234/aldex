@@ -1,10 +1,8 @@
+# infra/가 바뀌면 ci.yml이 부른다.
 name: infra-check
 on:
-  pull_request:
-    paths: ["infra/**", ".github/workflows/infra-check.yml"]
-  push:
-    branches: [main]
-    paths: ["infra/**", ".github/workflows/infra-check.yml"]
+  workflow_call:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

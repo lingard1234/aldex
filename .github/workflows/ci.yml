@@ -12,10 +12,12 @@ jobs:
     outputs:
       cpp: ${{ steps.areas.outputs.cpp }}
       csharp: ${{ steps.areas.outputs.csharp }}
+      infra: ${{ steps.areas.outputs.infra }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - run: shellcheck .github/scripts/*.sh
       - id: areas
         env:
           EVENT: ${{ github.event_name }}
@@ -29,7 +31,7 @@ jobs:
             .github/scripts/changed-areas.sh < "$RUNNER_TEMP/changed.txt" | tee -a "$GITHUB_OUTPUT"
           else
             echo "비교할 커밋이 없어 모두 실행"
-            printf 'cpp=true\ncsharp=true\n' | tee -a "$GITHUB_OUTPUT"
+            printf 'cpp=true\ncsharp=true\ninfra=true\n' | tee -a "$GITHUB_OUTPUT"
           fi
 
   cpp:
@@ -51,6 +53,15 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+  cpp-lint:
+    needs: changes
+    if: needs.changes.outputs.cpp == 'true'
+    # clang 버전이 바뀌면 검사 결과도 달라지므로 러너 버전을 고정한다.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: make lint CLANG_FORMAT=clang-format-18 CLANG_TIDY=clang-tidy-18
+
   csharp:
     needs: changes
     if: needs.changes.outputs.csharp == 'true'
@@ -60,21 +71,22 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+      - run: dotnet format ctc/Aldex.Ctc.Tests --verify-no-changes
       - run: dotnet test ctc/Aldex.Ctc.Tests
+
+  infra:
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    uses: ./.github/workflows/infra-check.yml
 
   # 브랜치 보호의 필수 검사로는 이것만 지정한다. 위 작업이 건너뛰어져도 항상 결과가 나온다.
   ci-ok:
-    needs: [changes, cpp, csharp]
+    needs: [changes, cpp, cpp-lint, csharp, infra]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
-          CHANGES: ${{ needs.changes.result }}
-          CPP: ${{ needs.cpp.result }}
-          CSHARP: ${{ needs.csharp.result }}
+          RESULTS: ${{ toJSON(needs) }}
         run: |
-          echo "changes=$CHANGES cpp=$CPP csharp=$CSHARP"
-          [ "$CHANGES" = success ]
-          for r in "$CPP" "$CSHARP"; do
-            case "$r" in success | skipped) ;; *) exit 1 ;; esac
-          done
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e '.changes.result == "success" and all(.[]; .result == "success" or .result == "skipped")' <<< "$RESULTS"

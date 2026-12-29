@@ -8,6 +8,7 @@ infra/deploy/overlays/aws-obs/secrets.*.env
 
 # build
 build/
+build-*/
 cmake-build-*/
 .idea/
 .vscode/
