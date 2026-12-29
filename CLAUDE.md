@@ -23,12 +23,14 @@
 ```bash
 make test     # C++ 빌드 + 전체 테스트
 make asan     # ASan + UBSan
-make ctc      # C# 테스트
+make ctc      # CTC 테스트 (C#)
+make mmi      # MMI 테스트와 빌드 (C#)
+make demo     # Module, CTC, MMI를 함께 실행
 make lint     # clang-format 18, clang-tidy 18 (CI와 같음)
 ctest --test-dir build -R <이름> --output-on-failure   # 일부만
 ```
 
-끝났다고 말하기 전에 바뀐 쪽의 테스트를 돌린다. C++은 `make test`와 `make lint`, C#은 `make ctc`. 못 돌렸으면 못 돌렸다고 쓴다.
+끝났다고 말하기 전에 바뀐 쪽의 테스트를 돌린다. C++은 `make test`와 `make lint`, C#은 `make ctc`와 `make mmi`. 못 돌렸으면 못 돌렸다고 쓴다.
 
 ## 커밋과 PR
 
