@@ -5,7 +5,7 @@
 | 대상 | 필요한 것 |
 | --- | --- |
 | C++ (`common/`, `module/`) | CMake 3.24 이상, C++20 컴파일러(GCC 또는 Clang), Make |
-| 코드 검사 | clang-format 18, clang-tidy 18 |
+| 코드 검사 | clang-format 18, clang-tidy 18, `clang++` |
 | C# (`ctc/`) | .NET SDK 8 |
 | 인프라 (`infra/`) | [infra/README.md](../infra/README.md) 참고 |
 
@@ -23,7 +23,7 @@ make lint     # clang-format, clang-tidy 검사 (CI와 같음)
 make clean    # 빌드 폴더 삭제
 ```
 
-기본 버전이 18이 아니면 `make lint CLANG_FORMAT=clang-format-18 CLANG_TIDY=clang-tidy-18`처럼 지정합니다.
+`make format`과 `make lint`는 Git에 추가된 파일만 봅니다. 새 C++ 파일은 먼저 `git add` 합니다. 기본 버전이 18이 아니면 `make lint CLANG_FORMAT=clang-format-18 CLANG_TIDY=clang-tidy-18`처럼 지정합니다.
 
 일부 테스트만 돌릴 때는 이름으로 고릅니다.
 
