@@ -1,0 +1,108 @@
+#include "aldex/ipc/Protocol.hpp"
+
+#include <algorithm>
+#include <bit>
+#include <string_view>
+
+namespace aldex::ipc {
+namespace {
+
+constexpr std::size_t kLengthSize = 4;
+constexpr std::size_t kHeaderSize = 6;  // type + seq
+constexpr std::size_t kMaxLength = 65'536;
+constexpr std::size_t kMaxText = 255;
+
+// Little-endian whatever the host is.
+template <typename T>
+void put(Bytes& out, T value) {
+  for (std::size_t i = 0; i < sizeof(T); ++i) {
+    out.push_back(static_cast<std::uint8_t>((value >> (8U * i)) & 0xFFU));
+  }
+}
+
+template <typename T>
+T get(std::span<const std::uint8_t> in) {
+  T value = 0;
+  for (std::size_t i = 0; i < sizeof(T); ++i) {
+    value = static_cast<T>(value | (static_cast<T>(in[i]) << (8U * i)));
+  }
+  return value;
+}
+
+void putText(Bytes& out, std::string_view text) {
+  text = text.substr(0, kMaxText);
+  out.push_back(static_cast<std::uint8_t>(text.size()));
+  out.insert(out.end(), text.begin(), text.end());
+}
+
+void putDouble(Bytes& out, double value) { put(out, std::bit_cast<std::uint64_t>(value)); }
+
+std::optional<std::string> takeText(std::span<const std::uint8_t>& in) {
+  if (in.empty() || in.size() - 1 < in[0]) return std::nullopt;
+  const std::size_t size = in[0];
+  const auto text = in.subspan(1, size);
+  in = in.subspan(1 + size);
+  return std::string(text.begin(), text.end());
+}
+
+Bytes frame(MessageType type, std::uint32_t seq, const Bytes& payload) {
+  Bytes out;
+  out.reserve(kLengthSize + kHeaderSize + payload.size());
+  put(out, static_cast<std::uint32_t>(kHeaderSize + payload.size()));
+  put(out, static_cast<std::uint16_t>(type));
+  put(out, seq);
+  out.insert(out.end(), payload.begin(), payload.end());
+  return out;
+}
+
+}  // namespace
+
+Bytes encode(std::uint32_t seq, const ReplyMsg& msg) {
+  Bytes payload;
+  payload.push_back(msg.accepted ? 1 : 0);
+  putText(payload, msg.reason);
+  return frame(MessageType::Reply, seq, payload);
+}
+
+Bytes encode(std::uint32_t seq, const StateMsg& msg) {
+  Bytes payload;
+  putText(payload, msg.module);
+  putText(payload, msg.state);
+  putDouble(payload, msg.heaterC);
+  putDouble(payload, msg.chamberTorr);
+  return frame(MessageType::State, seq, payload);
+}
+
+std::optional<CommandMsg> decodeCommand(std::span<const std::uint8_t> payload) {
+  auto module = takeText(payload);
+  if (!module) return std::nullopt;
+  auto command = takeText(payload);
+  if (!command || !payload.empty()) return std::nullopt;
+  return CommandMsg{.module = std::move(*module), .command = std::move(*command)};
+}
+
+void FrameReader::append(std::span<const std::uint8_t> bytes) {
+  buffer_.insert(buffer_.end(), bytes.begin(), bytes.end());
+}
+
+std::optional<Frame> FrameReader::next() {
+  if (broken_ || buffer_.size() < kLengthSize) return std::nullopt;
+  const std::span<const std::uint8_t> in(buffer_);
+  const std::size_t length = get<std::uint32_t>(in);
+  if (length < kHeaderSize || length > kMaxLength) {
+    broken_ = true;
+    return std::nullopt;
+  }
+  if (in.size() - kLengthSize < length) return std::nullopt;
+
+  const auto body = in.subspan(kLengthSize, length);
+  const auto payload = body.subspan(kHeaderSize);
+  Frame out{.type = static_cast<MessageType>(get<std::uint16_t>(body)),
+            .seq = get<std::uint32_t>(body.subspan(2)),
+            .payload = Bytes(payload.begin(), payload.end())};
+  buffer_.erase(buffer_.begin(),
+                buffer_.begin() + static_cast<Bytes::difference_type>(kLengthSize + length));
+  return out;
+}
+
+}  // namespace aldex::ipc

@@ -1,0 +1,74 @@
+#include "aldex/app/ModuleApp.hpp"
+
+#include <gtest/gtest.h>
+
+#include <fstream>
+#include <memory>
+#include <string>
+#include <string_view>
+
+using namespace aldex;
+
+namespace {
+
+class ModuleAppTest : public ::testing::Test {
+protected:
+  void SetUp() override {
+    std::ifstream csv(ALDEX_IO_MAP_CSV);
+    io_ = common::loadIoMap(csv);
+    ASSERT_TRUE(io_.ok());
+    app_ = std::make_unique<app::ModuleApp>(io_.map);
+  }
+
+  void ticks(int count) {
+    for (int i = 0; i < count; ++i) app_->tick();
+  }
+
+  ipc::Bytes send(std::string_view module, std::string_view command) {
+    ipc::Frame frame{.type = ipc::MessageType::Command, .seq = 5, .payload = {}};
+    for (const std::string_view text : {module, command}) {
+      frame.payload.push_back(static_cast<std::uint8_t>(text.size()));
+      frame.payload.insert(frame.payload.end(), text.begin(), text.end());
+    }
+    return app_->handle(frame);
+  }
+
+  static ipc::Bytes reply(bool accepted, std::string reason) {
+    return ipc::encode(5, ipc::ReplyMsg{.accepted = accepted, .reason = std::move(reason)});
+  }
+
+  common::IoMapResult io_;
+  std::unique_ptr<app::ModuleApp> app_;
+};
+
+}  // namespace
+
+// Setpoint: PMC -> driver -> PLC -> plant. Measured value: the same way back.
+TEST_F(ModuleAppTest, SetpointReachesThePlantAndComesBack) {
+  ticks(1);
+  EXPECT_DOUBLE_EQ(app_->state().heaterC, 0.0);  // PLC registers are 0 until the PC writes one
+  ticks(1);
+  EXPECT_DOUBLE_EQ(app_->state().heaterC, 300.0);
+  EXPECT_NEAR(app_->state().chamberTorr, 0.02, 1e-6);
+}
+
+TEST_F(ModuleAppTest, CommandChangesTheReportedState) {
+  ticks(2);
+  EXPECT_EQ(app_->state().state, "IDLE");
+  EXPECT_EQ(send("PM1", "DISABLE"), reply(true, "NONE"));
+  EXPECT_EQ(app_->state().state, "DISABLED");
+  EXPECT_EQ(send("PM1", "ENABLE"), reply(true, "NONE"));
+  EXPECT_EQ(app_->state().state, "IDLE");
+}
+
+TEST_F(ModuleAppTest, RejectionCarriesTheReason) {
+  ticks(2);
+  EXPECT_EQ(send("PM1", "RUN"), reply(false, "NO_WAFER"));
+  EXPECT_EQ(send("PM1", "FLY"), reply(false, "UNKNOWN_COMMAND"));
+  EXPECT_EQ(send("PM9", "RUN"), reply(false, "UNKNOWN_MODULE"));
+}
+
+TEST_F(ModuleAppTest, MalformedCommandIsAnswered) {
+  EXPECT_EQ(app_->handle({.type = ipc::MessageType::Command, .seq = 5, .payload = {9}}),
+            reply(false, "BAD_MESSAGE"));
+}

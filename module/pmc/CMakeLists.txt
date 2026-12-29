@@ -1,4 +1,4 @@
-add_library(aldex_pmc src/PMStateMachine.cpp)
+add_library(aldex_pmc src/PMStateMachine.cpp src/PMCController.cpp src/TagService.cpp)
 target_include_directories(aldex_pmc PUBLIC include)
 target_link_libraries(aldex_pmc PUBLIC aldex_common PRIVATE aldex_warnings)
 
