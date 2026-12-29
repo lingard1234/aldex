@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -77,6 +78,7 @@ TEST(PIF01, ValueOutsideTypeRangeFails) {
   const IoTag& tag = *r.map.find("A");
   EXPECT_EQ(toInt16(tag, 300.0), 3000);
   EXPECT_EQ(toInt16(tag, 3276.7), 32767);
+  EXPECT_EQ(toInt16(tag, 3276.74), 32767);  // rounded first, then checked
   EXPECT_EQ(toInt16(tag, 3276.8), std::nullopt);
   EXPECT_EQ(toInt16(tag, -3276.8), -32768);
   EXPECT_EQ(toInt16(tag, -3276.9), std::nullopt);
@@ -107,6 +109,30 @@ TEST(PIF01, InvalidRowsFail) {
   EXPECT_FALSE(loadIoMap(empty).ok());
   std::istringstream noHeader("A,D,1,INT16,-,R,\n");
   EXPECT_FALSE(loadIoMap(noHeader).ok());
+}
+// A scale read wrongly gives a value that looks fine but is off by 10x, so be strict.
+TEST(PIF01, MalformedScaleFails) {
+  for (const char* scale :
+       {"", "x0.1", "\"0.1 ℃\"", "0.1.2 C", "1e C", "0.1C", "0.1 2 C", "-0.1 C"}) {
+    EXPECT_EQ(load("A,D,1,INT16," + std::string(scale) + ",R,\n").errors.size(), 1u) << scale;
+  }
+  for (const char* scale : {"-", "Torr", "0.1 ℃", "0.1", "0.5 cm3/min"}) {
+    EXPECT_TRUE(load("A,D,1,INT16," + std::string(scale) + ",R,\n").ok()) << scale;
+  }
+}
+TEST(PIF01, ReadErrorFails) {
+  // Delivers the header and one row, then the device fails.
+  struct FailingBuf : std::stringbuf {
+    using std::stringbuf::stringbuf;
+    int_type underflow() override {
+      const int_type c = std::stringbuf::underflow();
+      if (c == traits_type::eof()) throw std::runtime_error("read error");
+      return c;
+    }
+  };
+  FailingBuf buf("Tag,Area,Addr,Type,Scale,Dir,설명\nA,D,1,INT16,-,R,\n");
+  std::istream csv(&buf);
+  EXPECT_FALSE(loadIoMap(csv).ok());
 }
 TEST(PIF01, ReadsCsvSavedByExcel) {  // BOM, CRLF, blank last line
   std::istringstream csv(

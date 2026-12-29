@@ -51,15 +51,25 @@ std::vector<std::string_view> splitRow(std::string_view line) {
 }
 
 // "0.1 ℃" is scale 0.1, "Torr" is scale 1, "-" is scale 1 without a unit.
+// Anything unclear is rejected: a misread scale gives values that look fine but are 10x off.
 bool parseScale(std::string_view text, IoTag& tag) {
   if (text == "-") return true;
+  if (text.empty() || text.find('"') != std::string_view::npos) return false;
+  constexpr std::string_view kNumberChars = "0123456789.+-";
   // strtod because Apple's standard library has no std::from_chars for double.
   const std::string cell(text);
-  char* rest = nullptr;
-  const double number = std::strtod(cell.c_str(), &rest);
-  if (rest != cell.c_str()) tag.scale = number;  // otherwise the whole cell is the unit
+  char* end = nullptr;
+  const double number = std::strtod(cell.c_str(), &end);
+  const std::string_view rest = end;
+  if (end == cell.c_str()) {  // no number: the whole cell is the unit
+    tag.unit = cell;
+    return rest.find_first_of(kNumberChars) == std::string_view::npos;
+  }
+  if (!rest.empty() && rest.front() != ' ') return false;
+  tag.scale = number;
   tag.unit = trim(rest);
-  return std::isfinite(tag.scale) && tag.scale > 0.0;
+  return std::isfinite(number) && number > 0.0 &&
+         (tag.unit.empty() || kNumberChars.find(tag.unit.front()) == std::string_view::npos);
 }
 
 // Fills tag from the cells. Returns what is wrong, or an empty string.
@@ -160,6 +170,9 @@ IoMapResult loadIoMap(std::istream& csv, std::span<const std::string_view> requi
     }
     if (!error.empty()) result.errors.push_back("line " + std::to_string(lineNo) + ": " + error);
   }
+
+  // getline also stops on a read error, which would pass off half a file as the whole map.
+  if (csv.bad() || !csv.eof()) result.errors.emplace_back("read error before the end of the file");
 
   buildPollBlocks(result);
   for (const std::string_view tag : requiredTags) {
