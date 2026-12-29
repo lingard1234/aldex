@@ -1,0 +1,68 @@
+name: Create Branch From Issue
+
+# 이슈 폼으로 이슈를 만들면
+# 1) {타입}/#{이슈번호}-{설명} 브랜치를 dev에서 생성
+#    타입은 제목 접두사([FEAT] → feat, [FIX]/[BUG] → fix ...)에서, 없으면 라벨에서 정함
+# 2) 이슈에 브랜치 이름과 체크아웃 명령을 댓글로 남김
+# (도착까지 BYARRIVAL_BE의 Jira 연동 워크플로에서 Jira 부분만 뺀 버전)
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  create-branch:
+    if: contains(github.event.issue.body, '브랜치 설명')
+    runs-on: ubuntu-latest
+    env:
+      BASE_BRANCH: dev
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      # 사용자 입력은 run 스크립트에 직접 넣지 않고 환경 변수로만 전달 (스크립트 인젝션 방지)
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      ISSUE_TITLE: ${{ github.event.issue.title }}
+      ISSUE_BODY: ${{ github.event.issue.body }}
+      ISSUE_LABELS: ${{ toJSON(github.event.issue.labels.*.name) }}
+    steps:
+      - name: Parse issue form and create branch
+        run: |
+          set -euo pipefail
+          fail() { gh issue comment "$ISSUE_NUMBER" -R "$REPO" -b "⚠️ 브랜치를 만들지 못했습니다: $1"; echo "::error::$1"; exit 1; }
+
+          # 이슈 폼 본문은 "### 라벨" 다음 줄에 값이 들어감. 빈 값은 "_No response_"
+          field() {
+            printf '%s\n' "$ISSUE_BODY" | tr -d '\r' | awk -v h="$1" '
+              /^### / { inside = index($0, h) > 0; next }
+              inside && NF { print; exit }' | sed 's/^_No response_$//'
+          }
+
+          WORK=$(field "브랜치 설명" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+          FEATURE_ID=$(field "기능 ID" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')
+
+          PREFIX=$(printf '%s' "$ISSUE_TITLE" | sed -nE 's/^[[:space:]]*\[([A-Za-z]+)\].*/\1/p' | tr '[:upper:]' '[:lower:]')
+          case "$PREFIX" in
+            feat|fix|refactor|style|test|docs|chore) TYPE="$PREFIX" ;;
+            bug) TYPE="fix" ;;
+            *)
+              TYPE=$(printf '%s' "$ISSUE_LABELS" | jq -r '
+                map({"✨Feat":"feat","🐞BugFix":"fix","⚙️Chore":"chore","🔨 Refactor":"refactor","✅Test":"test","📝Docs":"docs"}[.] // empty)[0] // empty')
+              ;;
+          esac
+
+          [ -n "$TYPE" ] || fail "제목을 [FEAT], [FIX], [REFACTOR], [CHORE] 같은 접두사로 시작해 주세요."
+          [[ "$WORK" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || fail "브랜치 설명은 영문 소문자, 숫자, - 만 쓰는 kebab-case로 입력해 주세요. (예: pm-command-table)"
+
+          BRANCH="${TYPE}/#${ISSUE_NUMBER}-${WORK}"
+          SHA=$(gh api "repos/$REPO/git/ref/heads/$BASE_BRANCH" -q .object.sha) \
+            || fail "$BASE_BRANCH 브랜치를 찾을 수 없습니다."
+          gh api "repos/$REPO/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$SHA" > /dev/null \
+            || fail "$BRANCH 브랜치가 이미 있거나 만들 수 없습니다."
+
+          BODY="🌳 브랜치: \`$BRANCH\` ($BASE_BRANCH 기준)"
+          [ -n "$FEATURE_ID" ] && BODY="$BODY"$'\n'"🎟️ 기능 ID: $FEATURE_ID"
+          BODY="$BODY"$'\n\n'"\`\`\`bash"$'\n'"git fetch origin && git switch \"$BRANCH\""$'\n'"\`\`\`"
+          gh issue comment "$ISSUE_NUMBER" -R "$REPO" -b "$BODY"
