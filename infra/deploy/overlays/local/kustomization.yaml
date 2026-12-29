@@ -1,6 +1,7 @@
 # Laptop (k3d). Cost: 0. Secrets here are dev-only values.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+namespace: aldex # the observability component has no namespace of its own
 resources:
   - ../../base
 components:

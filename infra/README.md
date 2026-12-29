@@ -92,4 +92,7 @@ scripts/           up · deploy · down · destroy · cost · local-up
 
 - `services/mes`, `services/host` 소스 (로드맵 W7에서 작성). 이미지 이름은 `ghcr.io/lingard1234/aldex-*`로 잡아 뒀다
 - GitOps(Flux)는 W8. Argo CD는 메모리 때문에 t4g.small에 안 맞아서 Flux 사용 예정
-- 이 저장소의 `terraform validate`와 `kustomize build`는 아직 실제로 돌려보지 않았다. 첫 push 때 infra-check 워크플로가 확인한다
+- `terraform validate`, 오버레이 3개의 `kustomize build` + kubeconform은 통과한다. 실제 EC2·k3d 기동은 아직 해 보지 않았다
+- 저장소가 private이라 GHCR 이미지도 기본값이 private이다. W7 배포 전에 패키지를 공개하거나 `imagePullSecrets`를 넣어야 한다
+- `services/*/Dockerfile`이 없어서 `images` 워크플로(태그 `v*`)는 아직 실패한다
+- 로컬 `mqtt-passwd.dev`에 계정이 없어서 MQTT 접속이 전부 거절된다. W7에 개발용 계정을 넣는다

@@ -1,6 +1,7 @@
 # EC2 + K3s, core + observability (t4g.medium).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+namespace: aldex # the observability component has no namespace of its own
 resources:
   - ../aws
 components:
@@ -9,3 +10,13 @@ secretGenerator:
   - name: aldex-grafana
     namespace: aldex
     envs: [secrets.grafana.env]
+# ../aws patches only the MES ingress: grafana is added after that patch ran.
+patches:
+  - target: { kind: Ingress, name: grafana }
+    patch: |
+      - op: add
+        path: /metadata/annotations
+        value:
+          traefik.ingress.kubernetes.io/router.entrypoints: websecure
+          traefik.ingress.kubernetes.io/router.tls: "true"
+          traefik.ingress.kubernetes.io/router.tls.certresolver: le

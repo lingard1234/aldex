@@ -1,10 +1,12 @@
 name: infra-check
 on:
   pull_request:
-    paths: ["infra/**"]
+    paths: ["infra/**", ".github/workflows/infra-check.yml"]
   push:
     branches: [main]
-    paths: ["infra/**"]
+    paths: ["infra/**", ".github/workflows/infra-check.yml"]
+permissions:
+  contents: read
 jobs:
   terraform:
     runs-on: ubuntu-latest
@@ -14,15 +16,30 @@ jobs:
       - run: terraform -chdir=infra/terraform/aws fmt -check
       - run: terraform -chdir=infra/terraform/aws init -backend=false
       - run: terraform -chdir=infra/terraform/aws validate
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck --severity=warning infra/scripts/*.sh
   manifests:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        overlay: [local]
+        overlay: [local, aws, aws-obs]
     steps:
       - uses: actions/checkout@v4
+      - name: Dummy secrets (the real files are git-ignored)
+        working-directory: infra/deploy/overlays
+        run: |
+          printf 'username=ci\npassword=ci\n' > aws/secrets.db.env
+          echo 'webhook=ci' > aws/secrets.notify.env
+          echo 'ci:ci' > aws/mqtt-passwd
+          echo 'password=ci' > aws-obs/secrets.grafana.env
       - name: kustomize build + schema check
         run: |
           kubectl kustomize infra/deploy/overlays/${{ matrix.overlay }} > rendered.yaml
-          curl -sL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar xz
+          curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz
           ./kubeconform -strict -ignore-missing-schemas -summary rendered.yaml
+      - name: Everything except the Namespace must be in the aldex namespace
+        run: |
+          test "$(grep -c '^kind:' rendered.yaml)" -eq "$(( $(grep -c '^  namespace: aldex$' rendered.yaml) + 1 ))"
