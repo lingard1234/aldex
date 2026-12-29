@@ -77,6 +77,10 @@ jobs:
           dotnet-version: "8.0.x"
       - run: dotnet format ctc/Aldex.Ctc.Tests --verify-no-changes
       - run: dotnet test ctc/Aldex.Ctc.Tests
+      - run: dotnet format mmi/Aldex.Mmi.Tests --verify-no-changes
+      - run: dotnet test mmi/Aldex.Mmi.Tests
+      - run: dotnet format mmi/Aldex.Mmi --verify-no-changes
+      - run: dotnet build mmi/Aldex.Mmi
 
   infra:
     needs: changes
