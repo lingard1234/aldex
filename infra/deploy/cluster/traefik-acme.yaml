@@ -1,0 +1,16 @@
+# Apply once per cluster. Uses Traefik's own Let's Encrypt client (no cert-manager pods).
+# Certificates live in /data inside the Traefik pod; fine for a demo cluster.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    additionalArguments:
+      - "--certificatesresolvers.le.acme.email=ACME_EMAIL_PLACEHOLDER"
+      - "--certificatesresolvers.le.acme.storage=/data/acme.json"
+      - "--certificatesresolvers.le.acme.httpchallenge.entrypoint=web"
+    persistence:
+      enabled: true
+      size: 128Mi

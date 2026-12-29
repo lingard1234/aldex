@@ -1,0 +1,7 @@
+# Optional profile. Needs about 400 MB more memory: use t4g.medium.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - victoria-metrics.yaml
+  - loki.yaml
+  - grafana.yaml

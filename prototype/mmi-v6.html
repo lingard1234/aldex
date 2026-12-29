@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ALDex MMI 프로토타입</title>
+<meta name="claude:search" content="가상 ALD 클러스터 장비의 운전 화면(MMI) 프로토타입. 실제 반도체 장비 GUI처럼 1280x800 고정 해상도, 상단 상태바(모듈·레시피·스텝·이벤트·알람·통신 상태), 우측 서브 메뉴, 하단 메인 메뉴 구조. 시스템 탑뷰, 챔버 P&ID, 레시피 스텝 테이블, 트렌드, PID 튜닝(E8), DIO와 인터락 시험, 알람·이벤트 로그 화면이 있다.">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#3c3c3c;overflow:hidden}
+body{font:12px Tahoma,Verdana,"Segoe UI",Arial,sans-serif;color:#000}
+#stage{position:relative;width:100vw;height:100vh}
+#scr{position:absolute;top:0;left:0;width:1280px;height:800px;background:#d4d0c8;transform-origin:0 0;overflow:hidden;user-select:none}
+.mono{font-family:"Lucida Console",Consolas,"Courier New",monospace}
+/* bevel primitives */
+.out{border:2px solid;border-color:#fff #404040 #404040 #fff;box-shadow:inset -1px -1px #808080,inset 1px 1px #e8e6e0}
+.in{border:2px solid;border-color:#808080 #fff #fff #808080;box-shadow:inset 1px 1px #404040}
+.fld{background:#fff;border:1px solid #7a7a7a;border-right-color:#e8e8e8;border-bottom-color:#e8e8e8;padding:1px 5px;height:19px;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lab{background:#e8e6e0;border:1px solid #9a9a9a;padding:1px 5px;height:19px;line-height:15px;font-weight:bold;white-space:nowrap}
+.ttl{background:#0a246a;color:#fff;font-weight:bold;padding:3px 7px;height:21px;line-height:15px;letter-spacing:.3px}
+.grp{background:#d4d0c8;border:1px solid #808080;box-shadow:1px 1px #fff inset,1px 1px #fff}
+button.b{font:bold 12px Tahoma,Verdana,Arial,sans-serif;color:#000;background:#d4d0c8;border:2px solid;border-color:#fff #404040 #404040 #fff;box-shadow:inset -1px -1px #808080,inset 1px 1px #e8e6e0;padding:0 8px;height:30px;cursor:pointer;white-space:nowrap}
+button.b:active,button.b[aria-pressed=true]{border-color:#404040 #fff #fff #404040;box-shadow:inset 1px 1px #808080;background:#c4c0b8}
+button.b[aria-pressed=true]{background:#fff7c2}
+button.b:disabled{color:#8a8a8a;text-shadow:1px 1px #fff;cursor:default}
+button.b:focus-visible{outline:1px dotted #000;outline-offset:-5px}
+button.red{background:#c81e1e;color:#fff;border-color:#ff8a8a #5a0000 #5a0000 #ff8a8a}
+button.red:active{background:#a01010}
+button.grn{background:#2e9e2e;color:#fff;border-color:#9ef09e #0c400c #0c400c #9ef09e}
+select.s{font:12px Tahoma,Arial,sans-serif;height:22px;border:2px solid;border-color:#808080 #fff #fff #808080;background:#fff}
+table.g{border-collapse:collapse;width:100%;background:#fff}
+table.g th{background:#d4d0c8;border:1px solid #808080;padding:2px 5px;font-weight:bold;text-align:center;white-space:nowrap}
+table.g td{border:1px solid #b8b8b8;padding:1px 5px;height:19px;white-space:nowrap}
+table.g td.n{text-align:right;font-family:"Lucida Console",Consolas,monospace}
+table.g tr.cur td{background:#fff7a0}
+table.g tr.sel td{background:#0a246a;color:#fff}
+.ck{display:grid;grid-template-columns:16px 1fr;gap:2px 6px;align-items:center}
+.ok::before{content:"✔";color:#14a014;font-weight:bold}
+.ng::before{content:"✘";color:#d00000;font-weight:bold}
+.lamp{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #404040;vertical-align:-2px;background:#7a7a7a}
+.lamp.on{background:#2ad52a}.lamp.al{background:#ff2a2a}.lamp.y{background:#ffd400}
+.blink{animation:bl 1s steps(1) infinite}@keyframes bl{50%{background:#7a0000;color:#ffb0b0}}
+@media (prefers-reduced-motion:reduce){.blink{animation:none}}
+/* layout */
+#hdr{position:absolute;left:0;top:0;width:1280px;height:66px;background:#d4d0c8;border-bottom:2px solid #808080;display:flex;gap:6px;padding:5px 6px}
+#body{position:absolute;left:0;top:66px;width:1160px;height:672px;padding:6px}
+#rnav{position:absolute;left:1160px;top:66px;width:120px;height:672px;padding:6px 8px;display:flex;flex-direction:column;gap:6px;border-left:2px solid #808080;background:#c8c4bc}
+#rnav button{height:38px;width:100%}
+#bnav{position:absolute;left:0;top:738px;width:1280px;height:62px;border-top:2px solid #fff;background:#c8c4bc;display:flex;gap:8px;align-items:center;padding:0 10px}
+#bnav button{height:44px;min-width:104px;border-radius:22px;font-size:13px}
+#bnav .sp{flex:1}
+.page{display:none;position:absolute;inset:6px}
+.page.on{display:block}
+svg text{font-family:Tahoma,Verdana,Arial,sans-serif}
+#hint{position:fixed;right:8px;bottom:6px;color:#aaa;font:11px system-ui,sans-serif;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="stage"><div id="scr" role="application" aria-label="ALDex equipment control MMI">
+
+<!-- ===================== HEADER ===================== -->
+<div id="hdr">
+  <div class="out" style="width:118px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05">
+    <div style="font:bold 22px Arial;color:#0a246a;letter-spacing:1px">ALD<span style="color:#c81e1e">ex</span></div>
+    <div style="font-size:9px;color:#555;letter-spacing:2px">CLUSTER CTC</div>
+  </div>
+  <div style="display:grid;grid-template-columns:64px 168px;grid-auto-rows:19px;gap:1px">
+    <div class="lab" style="background:#0a246a;color:#fff">MODULE</div><div class="fld" id="hMod" style="color:#0a246a;font-weight:bold">SYSTEM</div>
+    <div class="lab">RECIPE</div><div class="fld mono" id="hRcp">-</div>
+    <div class="lab">STEP</div><div class="fld mono" id="hStep">-</div>
+  </div>
+  <div style="display:grid;grid-template-columns:62px 420px;grid-auto-rows:19px;gap:1px">
+    <div class="lab">EVENT</div><div class="fld" id="hEvt">-</div>
+    <div class="lab">ALARM</div><div class="fld" id="hAlm">-</div>
+    <div class="lab">LOG</div><div class="fld mono" id="hLog">-</div>
+  </div>
+  <div style="display:grid;grid-template-rows:19px 19px 19px;gap:1px;width:150px">
+    <div class="fld" id="hComm" style="text-align:center;font-weight:bold;background:#0a246a;color:#fff">ONLINE-REMOTE</div>
+    <div class="fld" id="hCtl" style="text-align:center;font-weight:bold">IDLE</div>
+    <div class="fld" style="text-align:center">USER : <b>ENGINEER</b></div>
+  </div>
+  <div class="in" style="width:150px;background:#000;color:#00ff40;display:flex;flex-direction:column;align-items:center;justify-content:center">
+    <div class="mono" id="hDate" style="font-size:11px;color:#9ad">-</div>
+    <div class="mono" id="hClock" style="font-size:22px;letter-spacing:1px">--:--:--</div>
+  </div>
+  <button class="b" id="hAlmBtn" style="height:54px;width:62px;padding:0" aria-label="Alarm list">ALARM</button>
+  <button class="b" id="hBuzz" style="height:54px;width:62px;padding:0" aria-label="Buzzer off">BUZZER<br>OFF</button>
+</div>
+
+<!-- ===================== BODY ===================== -->
+<div id="body">
+
+<!-- ---------- OPERATE / SYSTEM ---------- -->
+<section class="page on" id="p-sys">
+  <div class="grp" style="position:absolute;left:0;top:0;width:790px;height:660px">
+    <div class="ttl">OPERATE - SYSTEM</div>
+    <svg id="sysSvg" viewBox="0 0 786 560" width="786" height="560" style="display:block;background:#e6e4de"></svg>
+    <div style="display:flex;gap:8px;padding:5px 6px;align-items:center;font-size:11px;white-space:nowrap" id="legend"></div>
+    <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding:0 6px">
+      <div class="lab">PROCESSED</div><div class="fld mono" id="kDone">0 / 25</div>
+      <div class="lab">ELAPSED</div><div class="fld mono" id="kT">0 s</div>
+      <div class="lab">WPH</div><div class="fld mono" id="kWph">-</div>
+      <div class="lab">WAIT NG</div><div class="fld mono" id="kQ">0</div>
+      <div class="lab">NOT COMPLETE</div><div class="fld mono" id="kAb">0</div>
+      <div class="lab">ROBOT UTIL</div><div class="fld mono" id="kU">-</div>
+    </div>
+  </div>
+  <div style="position:absolute;left:798px;top:0;width:350px;height:660px;display:flex;flex-direction:column;gap:6px">
+    <div class="grp">
+      <div class="ttl">SYSTEM</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px">
+        <button class="b" id="bInit" title="Re-home all modules and start a new job. Not allowed while a job is running.">INITIAL</button><button class="b" disabled>STANDBY</button>
+      </div>
+    </div>
+    <div class="grp">
+      <div class="ttl">JOB CONTROL</div>
+      <div style="padding:6px;display:grid;grid-template-columns:96px 1fr;gap:4px;align-items:center">
+        <div class="lab">LOT ID</div><div class="fld mono" id="jLot">-</div>
+        <div class="lab">CARRIER</div><div class="fld mono">FOUP-01 (LP1)</div>
+        <div class="lab">RECIPE</div><div class="fld mono">ALD_AL2O3_300C_40CYC.RCP</div>
+        <div class="lab">SCHEDULER</div>
+        <select class="s" id="sch" aria-label="Scheduler"><option value="0">S0  FIFO · 1 LL · NO RESERVE</option><option value="1" selected>S1  RESERVE · 2 LL</option></select>
+        <div class="lab">SIM SPEED</div>
+        <select class="s" id="spd" aria-label="Simulation speed"><option value="1">x1</option><option value="5">x5</option><option value="10" selected>x10</option><option value="20">x20</option></select>
+        <div class="lab">PROGRESS</div>
+        <div class="in" style="height:20px;background:#fff;padding:2px"><div id="jBar" style="height:100%;width:0;background:#0a246a"></div></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:0 6px 6px">
+        <button class="b grn" id="bStart">START</button><button class="b" id="bPause" title="Freeze the job. Wafers keep their state.">PAUSE</button><button class="b" id="bReset" title="Close this job and load a new lot. S0/S1 compare is kept.">NEW JOB</button>
+      </div>
+    </div>
+    <div class="grp">
+      <div class="ttl">START CONDITION CHECK</div>
+      <div class="ck" id="sysCk" style="padding:6px 8px"></div>
+    </div>
+    <div class="grp">
+      <div class="ttl">SIMULATION · FAULT INJECTION</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:6px">
+        <button class="b" id="fPM2">PM2 HTR<br>BREAK</button><button class="b" id="fPM1">PM1 SLOW<br>PUMP</button><button class="b" id="fPM3">PM3 ALD1<br>STUCK</button>
+        <button class="b" id="fLL">LL-A<br>LEAK</button><button class="b grn" id="fFix" style="grid-column:2/4" title="Clears injected faults only. Re-enables modules except CLEAN REQUIRED. HOLD / LEAK CHECK resume. Wafer results and alarms are not changed.">CLEAR SIM FAULTS</button>
+      </div>
+      <div style="padding:0 6px 6px"><div style="display:flex;align-items:center;gap:6px;margin-bottom:3px"><span style="font-size:11px;color:#444">S0 / S1 COMPARE (KEPT ACROSS JOBS)</span><button class="b" id="cmpClr" style="height:20px;font-size:11px;margin-left:auto">CLEAR</button></div><table class="g" id="cmpT"><thead><tr><th>SCHED</th><th>RESULT</th><th>WPH</th><th>WAIT-NG</th></tr></thead><tbody><tr><td colspan="4" style="color:#777">Run S0 / S1 to compare</td></tr></tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<!-- ---------- OPERATE / PM ---------- -->
+<section class="page" id="p-pm">
+  <div class="grp" style="position:absolute;left:0;top:0;width:790px;height:660px">
+    <div class="ttl" id="pmTtl">OPERATE - PM1</div>
+    <svg id="pmSvg" viewBox="0 0 786 612" width="786" height="612" style="display:block;background:#e6e4de"></svg>
+  </div>
+  <div style="position:absolute;left:798px;top:0;width:350px;height:660px;display:flex;flex-direction:column;gap:6px">
+    <div class="grp">
+      <div class="ttl">MODULE</div>
+      <div style="padding:6px;display:grid;grid-template-columns:96px 1fr;gap:4px">
+        <div class="lab">MODE</div><div class="fld" id="mMode">AUTO</div>
+        <div class="lab">STATUS</div><div class="fld" id="mSt" style="font-weight:bold">-</div>
+        <div class="lab">WAFER</div><div class="fld mono" id="mWf">-</div>
+        <div class="lab">THROTTLE</div><div class="fld mono" id="mTv">-</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0 6px 6px"><button class="b" id="mEn">ENABLE</button><button class="b" id="mDis">DISABLE</button></div>
+    </div>
+    <div class="grp">
+      <div class="ttl">RECIPE</div>
+      <div style="padding:6px;display:grid;grid-template-columns:1fr 1fr;gap:3px">
+        <div class="lab" style="text-align:center">RECIPE</div><div class="lab" style="text-align:center">STEP</div>
+        <div class="fld mono" style="text-align:center;font-size:11px">AL2O3_300C_40CYC</div><div class="fld mono" id="rStep" style="text-align:center">-</div>
+        <div class="fld mono" id="rCyc" style="text-align:center">CYCLE - / 40</div><div class="fld mono" id="rEta" style="text-align:center">-</div>
+        <div class="in" style="height:14px;background:#fff;padding:1px"><div id="rBar1" style="height:100%;width:0;background:#0a246a"></div></div>
+        <div class="in" style="height:14px;background:#fff;padding:1px"><div id="rBar2" style="height:100%;width:0;background:#0a246a"></div></div>
+      </div>
+    </div>
+    <div class="grp">
+      <div class="ttl">FDC · PER CYCLE</div>
+      <div style="padding:6px;display:grid;grid-template-columns:76px 1fr 76px 1fr;gap:3px">
+        <div class="lab">TMA ΔP</div><div class="fld mono" id="fA">-</div><div class="lab">H2O ΔP</div><div class="fld mono" id="fB">-</div>
+        <div class="lab">THK (nm)</div><div class="fld mono" id="fT">-</div><div class="lab" title="Estimated from wafer GPC x cycles. Wall temperature differs from the susceptor, so real wall deposition differs.">CHB EST*</div><div class="fld mono" id="fC" style="font-size:11px;padding:1px 2px">-</div>
+      </div>
+    </div>
+    <div class="grp">
+      <div class="ttl">START CONDITION CHECK</div>
+      <div class="ck" id="pmCk" style="padding:4px 8px;line-height:1.25"></div>
+    </div>
+    <div class="grp">
+      <div class="ttl">VACUUM / MAINT SEQUENCE</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px">
+        <button class="b" disabled>AUTO PUMP</button><button class="b" disabled>AUTO VENT</button>
+        <button class="b" id="bApr" disabled title="Engineer approval after monitor wafer metrology">APPROVE RETURN</button><button class="b" id="bCln" disabled title="Demo timing. A real wet clean PM takes hours.">WET CLEAN PM</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ---------- RECIPE ---------- -->
+<section class="page" id="p-rcp">
+  <div class="grp" style="position:absolute;left:0;top:0;width:1148px;height:660px">
+    <div class="ttl" id="rcpTtl">RECIPE - PROCESS (PM1)</div>
+    <div style="display:grid;grid-template-columns:90px 220px 90px 160px 90px 160px 1fr;gap:4px;padding:6px;align-items:center">
+      <div class="lab">FILE</div><div class="fld mono">ALD_AL2O3_300C_40CYC.RCP</div>
+      <div class="lab">VERSION</div><div class="fld mono">v3 · APPROVED</div>
+      <div class="lab">EDITED</div><div class="fld mono">2026-12-20 KK</div>
+      <div style="text-align:right;color:#a00000;font-weight:bold">VIEW ONLY · HOST REMOTE</div>
+    </div>
+    <div style="padding:0 6px">
+      <table class="g" id="rcpT"><thead><tr><th>NO</th><th>STEP NAME</th><th>TIME (s)</th><th>ALD1 TMA</th><th>ALD2 H2O</th><th>N2 A / B (sccm)</th><th>HEATER SV (°C)</th><th>PRESSURE CTRL</th><th>LOOP</th><th>END CONDITION</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 6px">
+      <div class="grp"><div class="ttl">ALARM LIMIT</div><table class="g" style="margin:0"><thead><tr><th>ITEM</th><th>WARNING</th><th>ALARM</th><th>ACTION</th></tr></thead><tbody>
+        <tr><td>HEATER DEV</td><td class="n">±1.0 °C</td><td class="n">±3.0 °C</td><td>ABORT · DISABLE</td></tr>
+        <tr><td>PRESS DEV (STAB/POST)</td><td class="n">±10 %</td><td class="n">±25 %</td><td>HOLD · MASKED IN LOOP</td></tr>
+        <tr><td>PULSE ΔP DEV (FDC)</td><td class="n">±10 %</td><td class="n">-</td><td>RECORD · PER CYCLE</td></tr>
+        <tr><td>MISSING PULSE (ΔP &lt; 20 %)</td><td class="n">1 x</td><td class="n">2 x CONSEC.</td><td>ABORT → PARTIAL</td></tr>
+        <tr><td>LEAK RATE (ROR, PM)</td><td class="n">-</td><td class="n">&gt; 5 mT/min</td><td>LEAK CHECK FAIL · HOLD</td></tr>
+        <tr><td>MONITOR WAFER</td><td class="n">-</td><td class="n">THK ±3 % · PT &gt; 20</td><td>RETURN BLOCKED</td></tr>
+        <tr><td>POST-PROCESS WAIT</td><td class="n">16 s</td><td class="n">20 s</td><td>RECORD</td></tr>
+        <tr><td>BASE PRESS (PUMP)</td><td class="n">-</td><td class="n">&gt; 0.05 T</td><td>GATE OPEN INHIBIT</td></tr></tbody></table></div>
+      <div class="grp"><div class="ttl">RECIPE HISTORY</div><table class="g" style="margin:0"><thead><tr><th>VER</th><th>DATE</th><th>CHANGE</th><th>STATE</th></tr></thead><tbody>
+        <tr><td>v3</td><td class="mono">2026-12-20</td><td>PURGE2 (H2O) 0.6 → 1.0 s · E1 GPC/NU REPORT</td><td>APPROVED</td></tr>
+        <tr><td>v2</td><td class="mono">2026-12-14</td><td>PRE-HEAT 20 s, POST PURGE + PUMP ADDED</td><td>RETIRED</td></tr>
+        <tr><td>v1</td><td class="mono">2026-12-10</td><td>INITIAL</td><td>RETIRED</td></tr></tbody></table></div>
+    </div>
+    <div style="display:flex;gap:8px;padding:0 6px"><button class="b" disabled>NEW</button><button class="b" disabled>EDIT</button><button class="b" disabled>SAVE</button><button class="b" disabled>DOWNLOAD</button></div>
+  </div>
+</section>
+
+<!-- ---------- TREND ---------- -->
+<section class="page" id="p-trd">
+  <div class="grp" style="position:absolute;left:0;top:0;width:1148px;height:660px">
+    <div class="ttl" id="trdTtl">TREND - PM1</div>
+    <div style="display:flex;gap:16px;padding:6px 8px;align-items:center">
+      <label><input type="checkbox" id="tvT" checked> <i class="lamp" style="background:#ffd400"></i> HEATER PV (°C) · left</label>
+      <label><input type="checkbox" id="tvP" checked> <i class="lamp" style="background:#00e040"></i> CHAMBER PRESS (Torr) · right</label>
+      <label><input type="checkbox" id="tvV" checked> <i class="lamp" style="background:#40c0ff"></i> ALD1 TMA</label>
+      <span><i class="lamp" style="background:#ff60c0"></i> ALD2 H2O</span>
+      <span style="color:#555">SAMPLING 10 ms</span>
+      <span style="margin-left:auto">WINDOW</span>
+      <select class="s" id="trWin" aria-label="Trend window"><option value="20">20 s</option><option value="40" selected>40 s</option><option value="60">60 s</option></select>
+    </div>
+    <div class="in" style="margin:0 8px;height:560px;background:#000"><canvas id="trend" style="display:block;width:100%;height:100%"></canvas></div>
+  </div>
+</section>
+
+<!-- ---------- MAINT / TEMP (PID E8) ---------- -->
+<section class="page" id="p-fdc">
+  <div class="grp" style="position:absolute;left:0;top:0;width:1148px;height:660px">
+    <div class="ttl">TREND - FDC SUMMARY (PER WAFER)</div>
+    <div style="display:grid;grid-template-columns:130px 1fr;gap:3px;padding:6px">
+      <div class="lab">GOLDEN ΔP</div><div class="fld mono">PM1 0.314/0.261 · PM2 0.305/0.253 · PM3 0.327/0.271 T (TMA/H2O) · BASIS: MEAN OF 24-WAFER QUAL RUN (SIM v5)</div>
+      <div class="lab">PULSE RULE</div><div class="fld mono">ΔP &lt; 20 % OF GOLDEN = MISSING · 1 MISS → WARNING (≈ −1 Å, IN SPEC) · 2 CONSECUTIVE → ABORT · |DEV| &gt; 10 % → WARNING</div>
+      <div class="lab">TV LOCK SPC</div><div class="fld mono">BASELINE = FIRST 5 WAFERS AFTER LAST PM EVENT · UCL = MEAN + 3σ · TREND RULE = 5 CONSECUTIVE INCREASES</div>
+      <div class="lab">WAFER RESULT</div><div class="fld mono">COMPLETE · COMPLETE W/ ALARM (DEPO DONE, DISPO PENDING) · PARTIAL n/40 · NOT PROCESSED (RE-RUN OK) → MES</div>
+    </div>
+    <div style="padding:0 6px;height:500px;overflow:auto"><table class="g" id="fdcT"><thead><tr><th>TIME</th><th>WAFER</th><th>PM</th><th>RESULT</th><th>CYCLES</th><th>TMA ΔP MEAN</th><th>TMA ΔP STD</th><th>TMA ΔP MIN</th><th>H2O ΔP MEAN</th><th>H2O ΔP STD</th><th>MISSED</th><th>TV LOCK %</th><th>EST. THK nm</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<section class="page" id="p-tmp">
+  <div class="grp" style="position:absolute;left:0;top:0;width:790px;height:660px">
+    <div class="ttl">MAINT - TEMP TUNING (E8 · HEATER PID)</div>
+    <div class="in" style="margin:6px;height:380px;background:#fff"><canvas id="pidc" style="display:block;width:100%;height:100%"></canvas></div>
+    <div style="padding:0 6px"><table class="g" id="ptab"><thead><tr><th>VERSION</th><th>OVERSHOOT</th><th>SETTLE (±1°C)</th><th>STEADY RMS</th><th>DIST. MAX</th></tr></thead><tbody></tbody></table></div>
+    <div style="padding:6px 8px;color:#333">Plant: 1st order + 2 s dead time, sensor noise 0.15 °C. Door-open disturbance at 450 s.</div>
+  </div>
+  <div style="position:absolute;left:798px;top:0;width:350px;height:660px;display:flex;flex-direction:column;gap:6px">
+    <div class="grp"><div class="ttl">CONTROLLER VERSION</div><div id="vers" style="padding:6px;display:flex;flex-direction:column;gap:4px"></div></div>
+    <div class="grp"><div class="ttl">GAIN</div>
+      <div style="padding:6px;display:grid;grid-template-columns:40px 1fr 70px;gap:6px;align-items:center">
+        <b>Kp</b><input type="range" id="kp" min="0.01" max="0.15" step="0.005" value="0.05" aria-label="Kp"><div class="fld mono" id="kpv"></div>
+        <b>Ki</b><input type="range" id="ki" min="0.0002" max="0.003" step="0.0001" value="0.0008" aria-label="Ki"><div class="fld mono" id="kiv"></div>
+        <b>Kd</b><input type="range" id="kd" min="0" max="1" step="0.05" value="0.3" aria-label="Kd"><div class="fld mono" id="kdv"></div>
+      </div></div>
+  </div>
+</section>
+
+<!-- ---------- MAINT / DIO ---------- -->
+<section class="page" id="p-dio">
+  <div class="grp" style="position:absolute;left:0;top:0;width:640px;height:660px">
+    <div class="ttl">MAINT - DIO / AIO MONITOR (PLC IMAGE)</div>
+    <div style="padding:6px"><table class="g" id="iot"><thead><tr><th>TAG</th><th>ADDRESS</th><th>TYPE</th><th>VALUE</th><th>STATE</th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div style="position:absolute;left:648px;top:0;width:500px;height:660px;display:flex;flex-direction:column;gap:6px">
+    <div class="grp"><div class="ttl">INTERLOCK TEST</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px">
+        <button class="b" id="i1">LL-A GATE OPEN</button><button class="b" id="i2">PM1 TMA+H2O OPEN</button>
+        <button class="b" id="i3">PM2 HEATER ON</button><button class="b" id="i4">BYPASS CTC → PLC</button>
+        <button class="b" id="i5">PM1 GATE OPEN (TO VTM)</button><button class="b" id="i6">PM2 GATE OPEN (IL-09)</button>
+      </div>
+      <div class="in" id="imsg" style="margin:0 6px 6px;min-height:64px;background:#fff;padding:6px;line-height:1.5">Select a command. Soft interlock (CTC) runs first, hard interlock (PLC) runs again.</div>
+    </div>
+    <div class="grp"><div class="ttl">INTERLOCK TABLE</div><div style="padding:6px"><table class="g"><thead><tr><th>ID</th><th>LAYER</th><th>CONDITION</th></tr></thead><tbody>
+      <tr><td>ALM-03</td><td>CTC</td><td>LL gate open only if LL &lt; 0.1 Torr</td></tr>
+      <tr><td>PLC-IL-03</td><td>PLC</td><td>Same rule, hard-wired in scan</td></tr>
+      <tr><td>PLC-IL-02</td><td>PLC</td><td>LL ATM door and LL TM gate never open together</td></tr>
+      <tr><td>PLC-IL-05</td><td>PLC</td><td>PM gate open only if P<sub>PM</sub> ≤ P<sub>TM</sub> and ALD1/ALD2 closed</td></tr>
+      <tr><td>PLC-IL-09</td><td>PLC</td><td>Only one TM-side gate (PM1-3, LL-A/B) open at a time</td></tr>
+      <tr><td>PLC-IL-07</td><td>PLC</td><td>TMA and H2O never open together</td></tr>
+      <tr><td>PLC-IL-11</td><td>PLC</td><td>Heater output needs HTR_OK = 1</td></tr></tbody></table></div></div>
+  </div>
+</section>
+
+<!-- ---------- ALARM ---------- -->
+<section class="page" id="p-alm">
+  <div class="grp" style="position:absolute;left:0;top:0;width:1148px;height:660px">
+    <div class="ttl">ALARM - ACTIVE / HISTORY</div>
+    <div style="display:flex;gap:8px;padding:6px"><button class="b" id="aAck">ACK ALL</button><button class="b" id="aClr">CLEAR RESOLVED</button><button class="b" id="aBuzz">BUZZER OFF</button><button class="b" id="aHist">HISTORY CLEAR</button><span style="margin-left:auto;align-self:center" id="aCnt"></span></div>
+    <div style="padding:0 6px;height:590px;overflow:auto"><table class="g" id="at"><thead><tr><th style="width:60px">TIME</th><th style="width:72px">LEVEL</th><th style="width:90px">CODE</th><th style="width:64px">MODULE</th><th>MESSAGE</th><th style="width:190px">ACTION</th><th style="width:78px">STATE</th><th style="width:120px">OPERATION</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<!-- ---------- LOG ---------- -->
+<section class="page" id="p-log">
+  <div class="grp" style="position:absolute;left:0;top:0;width:1148px;height:660px">
+    <div class="ttl">LOG - EVENT</div><div style="padding:4px 8px"><label><input type="checkbox" id="logJob"> CURRENT JOB ONLY</label></div>
+    <div style="padding:0 6px;height:600px;overflow:auto"><table class="g" id="lt"><thead><tr><th style="width:70px">TIME</th><th style="width:100px">LOT</th><th style="width:76px">LEVEL</th><th style="width:100px">CODE</th><th style="width:70px">MODULE</th><th style="width:84px">USER</th><th>MESSAGE</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+</div>
+
+<!-- ===================== RIGHT NAV ===================== -->
+<div id="rnav"></div>
+
+<!-- ===================== BOTTOM NAV ===================== -->
+<div id="bnav">
+  <button class="b" data-m="op" aria-pressed="true">OPERATE</button>
+  <button class="b" data-m="rcp">RECIPE</button>
+  <button class="b" data-m="trd">TREND</button>
+  <button class="b" data-m="mnt">MAINT</button>
+  <button class="b" data-m="alm">ALARM</button>
+  <button class="b" data-m="log">LOG</button>
+  <span class="sp"></span>
+  <button class="b red" id="bAbort" style="min-width:130px">ABORT</button>
+</div>
+</div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+function rng(seed){let s=seed>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
+function gauss(r){let u=0;while(!u)u=r();const v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+
+/* ---------- fixed-resolution screen scaling ---------- */
+function fit(){const s=Math.min(innerWidth/1280,innerHeight/800);const scr=$('scr');scr.style.transform=`scale(${s})`;scr.style.left=((innerWidth-1280*s)/2)+'px';scr.style.top=((innerHeight-800*s)/2)+'px'}
+addEventListener('resize',fit);fit();
+
+/* ---------- navigation ---------- */
+const SUB={op:[['SYSTEM','sys'],['PM1','pm',0],['PM2','pm',1],['PM3','pm',2]],rcp:[['PM1','rcp',0],['PM2','rcp',1],['PM3','rcp',2]],trd:[['PM1','trd',0],['PM2','trd',1],['PM3','trd',2],['FDC','fdc']],mnt:[['TEMP','tmp'],['DIO','dio']],alm:[['ALARM','alm']],log:[['EVENT','log']]};
+let menu='op',page='sys',pmSel=0;const lastSub={op:0,rcp:0,trd:0,mnt:0,alm:0,log:0};
+function go(m,i){menu=m;lastSub[m]=i;const [label,pg,idx]=SUB[m][i];page=pg;if(idx!==undefined)pmSel=idx;
+  for(const b of document.querySelectorAll('#bnav [data-m]'))b.setAttribute('aria-pressed',b.dataset.m===m);
+  $('rnav').innerHTML=SUB[m].map((s,k)=>`<button class="b" data-k="${k}" aria-pressed="${k===i}">${s[0]}</button>`).join('')+(m==='op'?'<div style="flex:1"></div><button class="b" disabled>SHUTDOWN</button>':'');
+  for(const s of document.querySelectorAll('.page'))s.classList.toggle('on',s.id==='p-'+pg);
+  $('hMod').textContent=pg==='pm'||pg==='trd'||pg==='rcp'?'PM'+(pmSel+1):pg==='sys'?'SYSTEM':label;
+  if(pg==='tmp')drawPid();if(pg==='fdc')renderFdc();if(pg==='rcp')renderRcp();if(pg==='alm')renderAlm();if(pg==='log')renderLog();renderAll()}
+$('bnav').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(b)go(b.dataset.m,lastSub[b.dataset.m])});
+$('rnav').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b)go(menu,+b.dataset.k)});
+$('hAlmBtn').onclick=()=>go('alm',0);
+
+/* ---------- equipment simulation ---------- */
+const TM={move:6,vmove:5,align:8,pump:14,vent:10,heat:20,stab:10,post:8,pdown:6,cycles:40,qlim:20,heatMax:60,pumpMax:20,clean:30,season:20*1.7,monitor:8,lkSpec:5};
+const KQ=[1.0,0.97,1.04],GOLDPM=KQ.map(k=>({A:0.314*k,B:0.261*k})),MISS_N=2;
+const CLN=[['VENT',5],['SHIELD / LINER SWAP',10],['PUMP DOWN',6],['LEAK CHECK',5]],SEASON_CYC=20,MAINT=['clean','season','monitor'];
+const RESC={'COMPLETE':'#1fb81f','COMPLETE W/ ALARM':'#ffd400','PARTIAL':'#ff3b3b','NOT PROCESSED':'#a0c0ff'};
+const RESS={'COMPLETE':'COMPLETE','COMPLETE W/ ALARM':'CMPL W/ ALM','PARTIAL':'PARTIAL','NOT PROCESSED':'NOT PROC'};
+const TMG=['LLA','LLB','PM0','PM1','PM2'];
+const blocked=p=>['hold','disabled','monwait'].includes(p.st)||p.lkHold;
+function startChecks(){const a=activeAlarms().length;return [['No Active Alarm (ACK + CLEAR)',!a,true],['Host Online-Remote',true,true],['Carrier Placed (LP1)',true,true],
+  ['ATM Robot Home',!S.atm.task,S.t===0],['VTM Robot Home',!S.vtm.task,S.t===0],['PM Available ≥ 1',S.pm.some(p=>p.en&&!blocked(p)&&!MAINT.includes(p.st)),true],['Job Not Finished / Not Aborting',!S.finished&&!S.abort,true]]}
+const canStart=()=>startChecks().every(([,o,g])=>!g||o);
+function homeCount(w){if(w.res==='COMPLETE')S.done++;else S.ab++;S.rc[w.res]=(S.rc[w.res]||0)+1;w.home=true}
+function gOpen(rb,n){const tk=rb.task;if(!tk)return false;return (tk.from===n&&tk.t<tk.dur*0.3)||(tk.to===n&&tk.t>tk.dur*0.7)}
+const tmGatesOpen=()=>TMG.filter(n=>gOpen(S.vtm,n));
+const gName=n=>n.startsWith('PM')?'PM'+(+n[2]+1):n==='LLA'?'LL-A':'LL-B';
+const PH=[0.05,0.6,0.05,1.0],CYC=PH.reduce((a,b)=>a+b,0),PROC=['heat','stab','ald','post','pump'],GPC=0.105;
+const RS=['PRE-HEAT','STABILIZE','TMA PULSE','PURGE1','H2O PULSE','PURGE2','POST PURGE','PUMP','END'];
+const stepIdx=p=>({heat:0,stab:1,post:6,pump:7,done:8})[p.st]??(p.st==='ald'?p.ph+2:-1);
+let S;const results={};const tr=[[],[],[]];
+function init(){
+  const sch=+$('sch').value;
+  S={t:0,run:false,sch,r:rng(7),lot:'LOT'+String(Date.now()).slice(-6),
+    lp:Array.from({length:25},(_,i)=>({id:i+1,st:'wait',qv:false})),next:0,
+    al:{w:null,st:'idle',tm:0},
+    ll:[{n:'LL-A',w:null,p:'atm',tm:0,pr:760,role:'both',leak:false,res:false},
+        {n:'LL-B',w:null,p:'atm',tm:0,pr:760,role:sch===0?'off':'both',leak:false,res:false}],
+    pm:[0,1,2].map(i=>({n:'PM'+(i+1),w:null,st:'idle',tm:0,cyc:0,ph:0,phT:0,T:300,P:0.02,u:.69,en:true,fault:false,doneAt:0,I:0,valves:[0,0,0],tv:'OPEN',pk:0,pkA:null,pkB:null,vc:[[1284312,1279850],[968204,964118],[1502771,1498330]][i],acc:[1420,860,2975][i],amp:[[72,64],[58,61],[81,77]][i],eff:[1.0,0.98,0.93][i],kq:KQ[i],blT:-1,lkHold:false,mon:null,mr:{A:0,B:0},cs:0,degr:[0,0,0.012][i],tvLock:38,leak:false,stuck:false,cleanDue:false,lastSt:'idle',to:0,sT:0})),
+    tm:{P:0.10},fdcLog:[],rc:{},woRep:false,abort:false,abortArm:0,
+    atm:{task:null,busy:0},vtm:{task:null,busy:0},
+    done:0,ab:0,qv:0,dl:0,idleT:0,finished:false};
+  tr.forEach(a=>a.length=0);renderAll();
+}
+const EV=[];let buzz=false,evId=0;
+const OPS=new Set(['JOB-START','JOB-RESUME','JOB-PAUSE','JOB-ABORT','SYS-INIT','JOB-NEW','MOD-EN','MOD-DIS','ALM-ACK','ALM-CLR','PM-CLN-03','PM-CLN-02','RCV-01','SIM-INJ','JOB-START-NG']);
+const activeAlarms=()=>EV.filter(e=>e.lvl==='ALARM'&&!e.clr);
+function condOk(e){if(e.mod==null)return true;const p=S.pm[e.mod];return !p.fault&&!p.leak&&!p.stuck&&p.st!=='hold'&&!p.lkHold}
+function event(lvl,code,txt,act,mod){const e={id:++evId,t:S?S.t:0,lot:S?S.lot:'-',lvl,code,txt,act:act||'-',ack:lvl!=='ALARM',clr:lvl!=='ALARM',mod:mod??null,user:OPS.has(code)?'ENGINEER':'SYSTEM'};EV.unshift(e);if(EV.length>500)EV.pop();if(lvl==='ALARM')buzz=true;
+  $('hEvt').textContent=`[${fmtT(e.t)}] ${txt}`;if(page==='alm')renderAlm();if(page==='log')renderLog()}
+const fmtT=t=>{const s=Math.floor(t);return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`};
+function wip(){let n=0;if(S.al.w)n++;for(const l of S.ll)if(l.w&&l.w.st!=='done'&&l.w.st!=='aborted')n++;for(const p of S.pm)if(p.w)n++;for(const r of [S.atm,S.vtm])if(r.task&&r.task.w.st==='out')n++;return n}
+function proc(w){return w&&(w.st==='done'||w.st==='aborted')}
+function startTask(rb,from,to,w,dur,onEnd){rb.task={from,to,w,t:0,dur,onEnd}}
+function schedATM(){
+  if(S.atm.task)return;
+  for(const l of S.ll)if(l.p==='atm'&&proc(l.w)&&!l.res){const w=l.w;l.w=null;l.res=true;
+    startTask(S.atm,l.n==='LL-A'?'LLA':'LLB','LP',w,TM.move,()=>{l.res=false;homeCount(w)});return}
+  if(S.al.w&&proc(S.al.w)&&S.al.st!=='aligning'){const w=S.al.w;S.al.w=null;S.al.st='idle';startTask(S.atm,'AL','LP',w,TM.move,()=>homeCount(w));return}
+  if(S.al.st==='ready'&&!(S.sch>0&&S.ll.filter(l=>l.w&&!proc(l.w)).length+1>=S.ll.filter(l=>l.role!=='off').length&&S.pm.some(p=>p.w))){const l=S.ll.find(l=>l.p==='atm'&&!l.w&&!l.res&&(l.role==='in'||l.role==='both'));
+    if(l){const w=S.al.w;S.al.w=null;S.al.st='idle';l.res=true;startTask(S.atm,'AL',l.n==='LL-A'?'LLA':'LLB',w,TM.move,()=>{l.w=w;l.res=false;l.p='pump';l.tm=TM.pump*(l.leak?3:1)});return}}
+  const lim=S.sch===0?99:S.pm.filter(p=>p.en).length+1;
+  if(S.al.st==='idle'&&!S.al.w&&S.next<25&&wip()<lim){const w=S.lp[S.next++];w.st='out';
+    startTask(S.atm,'LP','AL',w,TM.move,()=>{S.al.w=w;S.al.st='aligning';S.al.tm=TM.align});}
+}
+function schedVTM(){
+  if(S.vtm.task)return;
+  const unload=()=>{for(const p of S.pm)if(p.st==='done'){const l=S.ll.find(l=>l.p==='vac'&&!l.w&&!l.res&&(l.role==='out'||l.role==='both'));
+      if(l){const w=p.w;p.w=null;p.st=p.fault?'disabled':(p.en?'idle':'disabled');l.res=true;
+        if(p.acc>=3000&&!p.cleanDue){p.cleanDue=true;p.en=false;p.st='disabled';event('WARNING','PM-CLN-01',`${p.n} CHAMBER EST. ACC ${(p.acc/1000).toFixed(2)} µm ≥ 3.0 µm · CLEAN REQUIRED`,'MODULE DISABLE · RUN WET CLEAN PM',S.pm.indexOf(p))}
+        const wait=S.t-p.doneAt;if(wait>TM.qlim&&!w.qv){w.qv=true;S.qv++;event('WARNING','WT-01',`${p.n} WAFER #${w.id} POST-PROCESS WAIT ${wait.toFixed(0)} s > ${TM.qlim} s`,'RECORD')}
+        startTask(S.vtm,'PM'+S.pm.indexOf(p),l.n==='LL-A'?'LLA':'LLB',w,TM.vmove,()=>{l.w=w;l.res=false;l.p='vent';l.tm=TM.vent});return true}}return false};
+  const load=()=>{const l=S.ll.find(l=>l.p==='vac'&&l.w&&!proc(l.w)&&!l.res);if(!l)return false;
+    const p=S.pm.find(p=>p.st==='idle'&&p.en&&!p.w&&!p.res&&p.P<=S.tm.P);if(!p)return false;const w=l.w;l.w=null;if(S.sch>0)p.res=true;
+    startTask(S.vtm,l.n==='LL-A'?'LLA':'LLB','PM'+S.pm.indexOf(p),w,TM.vmove,()=>{p.res=false;p.w=w;w.fdc={A:[],B:[],miss:0,tv:null,warn:false};p.mr={A:0,B:0};p.st='heat';p.tm=TM.heat;p.T-=6;p.cyc=0;p.pkA=p.pkB=null});return true};
+  if(!load())unload();
+}
+function stepLL(dt){
+  for(const l of S.ll){
+    if(l.role==='off')continue;
+    if(l.p==='pump'){l.tm-=dt;l.pr=Math.max(0.05,l.pr*Math.exp(-dt*0.55/(l.leak?3:1)));if(l.tm<=0){l.p='vac';l.pr=0.08}}
+    else if(l.p==='vent'){l.tm-=dt;l.pr=Math.min(760,l.pr+760*dt/TM.vent);if(l.tm<=0){l.p='atm';l.pr=760}}
+    else if(l.p==='vac'&&!l.w&&!l.res){
+      if(l.role==='in')l.p='vent',l.tm=TM.vent;
+      else if(l.role==='both'){const wantOut=S.pm.some(p=>p.st==='done'||(PROC.includes(p.st)&&remain(p)<TM.vent));const canIn=S.pm.some(p=>p.st==='idle'&&p.en&&!p.w&&!p.res);
+        if(!wantOut&&canIn&&(S.al.w||S.next<25)){l.p='vent';l.tm=TM.vent}}}
+    else if(l.p==='atm'&&!l.w&&!l.res&&l.role==='out'){l.p='pump';l.tm=TM.pump}
+    else if(l.p==='atm'&&!l.w&&!l.res&&l.role==='both'&&S.al.st!=='ready'){
+      const wantOut=S.pm.some(p=>p.st==='done'||(PROC.includes(p.st)&&remain(p)<TM.pump));
+      const other=S.ll.some(o=>o!==l&&!o.w&&(o.p==='vac'||o.p==='pump'));
+      if(wantOut&&!other){l.p='pump';l.tm=TM.pump*(l.leak?3:1)}}
+  }
+}
+function remain(p){const tail=TM.post+TM.pdown;
+  if(p.st==='heat')return Math.max(p.tm,0)+TM.stab+TM.cycles*CYC+tail;
+  if(p.st==='stab')return p.tm+TM.cycles*CYC+tail;
+  if(p.st==='ald'){let r=PH[p.ph]-p.phT;for(let k=p.ph+1;k<4;k++)r+=PH[k];return r+(TM.cycles-p.cyc-1)*CYC+tail}
+  if(p.st==='post')return p.tm+TM.pdown;if(p.st==='pump')return Math.max(p.tm,0);return 0}
+const TOTAL=TM.heat+TM.stab+TM.cycles*CYC+TM.post+TM.pdown;
+const phaseAt=t=>{let k=0;while(k<3&&t>=PH[k]){t-=PH[k];k++}return k};
+function abortPM(p,code,msg){p.en=false;event('ALARM',code,msg,'ABORT → POST PURGE → PUMP · DISABLE',S.pm.indexOf(p));
+  if(p.w&&['heat','stab','ald'].includes(p.st)){p.w.res=p.st==='ald'?'PARTIAL':'NOT PROCESSED';p.w.st='aborted';p.st='post';p.tm=TM.post;p.tv='PRESS'}else if(!p.w&&p.st==='idle')p.st='disabled'}
+function fdcCheck(p,k,dp){const w=p.w;if(!w)return false;w.fdc[k].push(dp);const g=GOLDPM[S.pm.indexOf(p)][k],r=dp/g,nm=k==='A'?'ALD1 TMA':'ALD2 H2O';
+  if(r<0.2){w.fdc.miss++;p.mr[k]++;
+    if(p.mr[k]>=MISS_N){abortPM(p,'FDC-MP-01',`${p.n} MISSING PULSE ${nm} x${p.mr[k]} CONSECUTIVE · CYCLE ${p.cyc+1} · ΔP ${dp.toFixed(3)} T (GOLDEN ${g.toFixed(3)})`);return true}
+    event('WARNING','FDC-MP-00',`${p.n} MISSING PULSE ${nm} · CYCLE ${p.cyc+1} · ΔP ${dp.toFixed(3)} T`,`COUNT · ABORT AT ${MISS_N} CONSECUTIVE`);return false}
+  p.mr[k]=0;
+  if(Math.abs(r-1)>0.10&&!w.fdc.warn){w.fdc.warn=true;event('WARNING','FDC-PK-01',`${p.n} ${nm} ΔP DEV ${((r-1)*100).toFixed(1)} % · CYCLE ${p.cyc+1}`,'RECORD')}return false}
+const st3=a=>{if(!a||!a.length)return null;const m=a.reduce((x,y)=>x+y,0)/a.length;return {m,s:Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/a.length),x:Math.max(...a),n:Math.min(...a)}};
+function fdcClose(p){const w=p.w;if(!w||!w.fdc||w.fdc.closed)return;w.fdc.closed=true;if(!w.res)w.res='COMPLETE';
+  const rec={t:S.t,id:w.id,pm:p.n,res:w.res==='PARTIAL'?`PARTIAL ${p.cyc}/${TM.cycles}`:w.res,rk:w.res,cyc:p.cyc,A:st3(w.fdc.A),B:st3(w.fdc.B),miss:w.fdc.miss,tv:w.fdc.tv,thk:['COMPLETE','COMPLETE W/ ALARM','PARTIAL'].includes(w.res)?p.cyc*GPC:null,ucl:null};
+  S.fdcLog.unshift(rec);p.eff-=p.degr;
+  const hist=S.fdcLog.filter(r=>r.pm===p.n&&r.tv!=null&&r.t>p.blT).map(r=>r.tv).reverse();
+  if(hist.length>=6){const b=hist.slice(0,5),m=b.reduce((x,y)=>x+y,0)/5,sd=Math.max(0.2,Math.sqrt(b.reduce((x,y)=>x+(y-m)**2,0)/5));rec.ucl=m+3*sd;const x=hist[hist.length-1];
+    if(x>rec.ucl&&!p.tvW1){p.tvW1=true;event('WARNING','FDC-TV-01',`${p.n} TV LOCK ${x.toFixed(1)} % > UCL ${rec.ucl.toFixed(1)} % (BASELINE: 5 WAFERS AFTER LAST PM)`,'SPC · CHECK PUMP / TRAP',S.pm.indexOf(p))}
+    const l=hist.slice(-6);if(l.every((v,i)=>i===0||v>l[i-1])&&!p.tvW2){p.tvW2=true;event('WARNING','FDC-TV-02',`${p.n} TV LOCK TREND · 5 CONSECUTIVE INCREASES (${l[0].toFixed(1)} → ${l[5].toFixed(1)} %)`,'SPC TREND RULE',S.pm.indexOf(p))}}
+  if(page==='fdc')renderFdc()}
+function stepPM(dt){
+  for(const p of S.pm){
+    if(p.st!==p.lastSt){p.to=0;p.lastSt=p.st}p.to+=dt;
+    const sp=300,heat=p.fault?0:1,e=sp-p.T;p.I=Math.max(-5,Math.min(5,p.I+e*dt*0.05));
+    const u=heat*Math.max(0,Math.min(1,0.69+0.05*e+0.02*p.I));p.u=u;p.T+=dt*(2000*u-(p.T-25)/0.2)/600;
+    let q=0;p.valves=[0,0,0];
+    if(p.st==='heat'){p.tm-=dt;p.valves=[0,0,1];p.tv='PRESS';
+      if(p.tm<=0&&Math.abs(e)<1){p.st='stab';p.tm=TM.stab}
+      else if(p.to>TM.heatMax)abortPM(p,'PM-HT-01',`${p.n} PRE-HEAT TIMEOUT ${TM.heatMax} s · |ΔT| ${Math.abs(e).toFixed(1)} °C ≥ 1 °C`)}
+    else if(p.st==='stab'){p.tm-=dt;p.valves=[0,0,1];p.tv='PRESS';
+      if(p.tm<=0){p.tvLock=38/p.eff+gauss(S.r)*0.15;p.w.fdc.tv=p.tvLock;
+        p.st='ald';p.cyc=0;p.ph=0;p.phT=0;p.tv='HOLD';p.pk=0;p.vc[0]++;p.baseA=p.P}}
+    else if(p.st==='ald'){p.phT+=dt;
+      if(p.phT>=PH[p.ph]){p.phT-=PH[p.ph];let ab=false;
+        if(p.ph===1){p.pkA=Math.max(0,p.pk-p.baseA);p.pk=0;ab=fdcCheck(p,'A',p.pkA)}
+        if(!ab){p.ph++;if(p.ph===2){p.vc[1]++;p.baseB=p.P}
+          if(p.ph>3){p.pkB=Math.max(0,p.pk-p.baseB);p.pk=0;ab=fdcCheck(p,'B',p.pkB);
+            if(!ab){p.ph=0;p.cyc++;if(p.w.st!=='aborted')p.acc+=GPC;
+              if(p.cyc>=TM.cycles){p.st='post';p.tm=TM.post;p.tv='PRESS'}else{p.vc[0]++;p.baseA=p.P}}}}}
+      if(p.st==='ald'){p.valves=p.ph===0?[1,0,1]:p.ph===2?[0,1,1]:[0,0,1];q=(p.ph===0?(p.stuck?0:6):p.ph===2?5:0)*(1+0.008*gauss(S.r))*p.kq}}
+    else if(p.st==='post'){p.tm-=dt;p.valves=[0,0,1];p.tv='PRESS';if(p.tm<=0){p.st='pump';p.tm=TM.pdown;p.tv='OPEN'}}
+    else if(p.st==='pump'){p.tm-=dt;p.tv='OPEN';
+      if(p.tm<=0&&p.P<0.05){fdcClose(p);p.st='done';if(p.w.st!=='aborted')p.w.st='done';p.doneAt=S.t}
+      else if(p.to>TM.pumpMax){if(!p.w.res)p.w.res='COMPLETE W/ ALARM';p.st='hold';p.en=false;
+        event('ALARM','PM-PD-01',`${p.n} PUMP DOWN TIMEOUT ${TM.pumpMax} s · ${p.P.toFixed(3)} T > 0.05 T (LEAK SUSPECT)`,'ALARM HOLD · GATE INHIBIT · LEAK CHECK',S.pm.indexOf(p))}}
+    else if(p.st==='hold'){p.tv='OPEN';if(!p.leak){p.st='pump';p.tm=TM.pdown}}
+    else if(p.st==='clean'){
+      if(p.lkHold){p.tv='OPEN';if(!p.leak){p.lkHold=false;p.cs=2;p.tm=CLN[2][1];event('INFO','PM-LK-02',`${p.n} LEAK FIXED · RE-PUMP → LEAK CHECK AGAIN`,undefined,S.pm.indexOf(p))}}
+      else{p.tm-=dt;p.tv=p.cs<2?'VENT':p.cs===3?'ISO':'OPEN';
+      if(p.tm<=0){
+        if(p.cs===3){const ror=(p.P-p.lk0)/CLN[3][1]*60*1000;p.ror=ror;
+          if(ror>TM.lkSpec){p.lkHold=true;event('ALARM','PM-LK-01',`${p.n} LEAK CHECK FAIL · ROR ${ror.toFixed(1)} mTorr/min > ${TM.lkSpec}`,'HOLD · FIND LEAK · RE-CHECK',S.pm.indexOf(p));continue}
+          event('INFO','PM-LK-00',`${p.n} LEAK CHECK PASS · ROR ${ror.toFixed(1)} mTorr/min ≤ ${TM.lkSpec}`,undefined,S.pm.indexOf(p))}
+        p.cs++;if(p.cs<CLN.length){p.tm=CLN[p.cs][1];if(p.cs===3)p.lk0=p.P}else{p.st='season';p.tm=TM.season;p.sT=0;p.acc=0}}}}
+    else if(p.st==='season'){p.tm-=dt;p.sT+=dt;const ph=phaseAt(p.sT%CYC);p.tv='HOLD';p.valves=ph===0?[1,0,1]:ph===2?[0,1,1]:[0,0,1];q=ph===0?6:ph===2?5:0;
+      if(p.tm<=0){p.acc=SEASON_CYC*GPC;p.st='monitor';p.tm=TM.monitor;p.sT=0}}
+    else if(p.st==='monitor'){p.tm-=dt;p.sT+=dt;const ph=phaseAt(p.sT%CYC);p.tv='HOLD';p.valves=ph===0?[1,0,1]:ph===2?[0,1,1]:[0,0,1];q=ph===0?(p.stuck?0:6):ph===2?5:0;
+      if(p.tm<=0){const thk=TM.cycles*GPC*(p.stuck?0.5:1)*(1+0.008*gauss(S.r)),par=Math.round(4+S.r()*9),dev=(thk/(TM.cycles*GPC)-1)*100,pass=Math.abs(dev)<=3&&par<=20;
+        p.mon={thk,par,dev,pass};p.acc+=thk;
+        if(pass){p.st='monwait';event('INFO','PM-MON-01',`${p.n} MONITOR WAFER · THK ${thk.toFixed(2)} nm (${dev>=0?'+':''}${dev.toFixed(1)} %) · PARTICLE ${par} · PASS → WAIT ENGINEER APPROVAL`,'MES UPLOAD (PLANNED)',S.pm.indexOf(p))}
+        else{p.st='disabled';event('ALARM','PM-MON-02',`${p.n} MONITOR WAFER FAIL · THK ${thk.toFixed(2)} nm (${dev.toFixed(1)} %) · PARTICLE ${par}`,'RETURN BLOCKED · RE-RUN WET CLEAN PM',S.pm.indexOf(p))}}}
+    else if(p.st==='monwait'){p.tv='OPEN';p.valves=[0,0,1]}
+    else{p.tv='OPEN';p.valves=[0,0,1];
+      if(p.st==='idle'&&p.en&&!p.w&&!p.res&&p.P>S.tm.P&&p.to>15){p.en=false;p.st='disabled';event('ALARM','PM-GI-01',`${p.n} GATE INHIBIT · BASE ${p.P.toFixed(3)} T > TM ${S.tm.P.toFixed(3)} T FOR 15 s (LEAK SUSPECT)`,'MODULE DISABLE · LEAK CHECK',S.pm.indexOf(p))}}
+    if(p.fault&&p.T<295&&!p.faultRep){p.faultRep=true;abortPM(p,'PM-TC-02',`${p.n} SUSCEPTOR TEMP DEVIATION ${(p.T-300).toFixed(1)} °C (ROOT: HEATER OPEN)`)}
+    if(p.tv==='ISO'){p.P+=dt*(p.leak?0.004:0.00002);continue}
+    const tgt=p.tv==='VENT'?760:p.tv==='PRESS'?1.0:p.tv==='HOLD'?1.0+q*0.09:(p.leak?0.12:0.02)+(p.valves[2]?0.01:0),tau=p.tv==='PRESS'?0.5:p.tv==='HOLD'?0.06:p.st==='clean'?0.4:1.0;
+    p.P+=dt*(tgt-p.P)/tau;if(p.st==='ald')p.pk=Math.max(p.pk,p.P);
+  }
+}
+function renderFdc(){const f=(o,k,d)=>o?o[k].toFixed(d):'-';
+  $('fdcT').tBodies[0].innerHTML=S.fdcLog.length?S.fdcLog.map(r=>`<tr><td class="mono">${fmtT(r.t)}</td><td class="mono">#${r.id}</td><td>${r.pm}</td><td style="font-weight:bold;background:${RESC[r.rk]}">${r.res}</td><td class="n">${r.cyc}</td>`+
+    `<td class="n">${f(r.A,'m',3)}</td><td class="n">${f(r.A,'s',4)}</td><td class="n">${f(r.A,'n',3)}</td><td class="n">${f(r.B,'m',3)}</td><td class="n">${f(r.B,'s',4)}</td>`+
+    `<td class="n" style="${r.miss?'background:#ffd0d0;font-weight:bold':''}">${r.miss}</td><td class="n" style="${r.ucl&&r.tv>r.ucl?'background:#fff0a0;font-weight:bold':''}" title="${r.ucl?'UCL '+r.ucl.toFixed(1):'BASELINE'}">${r.tv?r.tv.toFixed(1):'-'}</td><td class="n">${r.thk!=null?r.thk.toFixed(2):'-'}</td></tr>`).join(''):'<tr><td colspan="13" style="color:#777">NO WAFER PROCESSED</td></tr>'}
+function stepRobots(dt){for(const rb of [S.atm,S.vtm]){if(!rb.task)continue;rb.busy+=dt;rb.task.t+=dt;if(rb.task.t>=rb.task.dur){const f=rb.task.onEnd;rb.task=null;f()}}}
+function stepAL(dt){if(S.al.st==='aligning'){S.al.tm-=dt;if(S.al.tm<=0)S.al.st='ready'}}
+function step(dt){
+  S.t+=dt;
+  if(S.abort){const mark=w=>{if(w&&!w.res&&w.st!=='done'){w.res='NOT PROCESSED';w.st='aborted'}};mark(S.al.w);
+    for(const l of S.ll){mark(l.w);if(l.w&&proc(l.w)&&l.p==='vac'&&!l.res){l.p='vent';l.tm=TM.vent}}
+    for(const p of S.pm)if(p.w&&!p.w.res&&['heat','stab','ald'].includes(p.st)){p.w.res=p.st==='ald'?'PARTIAL':'NOT PROCESSED';p.w.st='aborted';p.st='post';p.tm=TM.post;p.tv='PRESS'}}
+  for(const l of S.ll){const k=l.n==='LL-A'?'LLA':'LLB';if(gOpen(S.atm,k)&&gOpen(S.vtm,k)&&!S.il2){S.il2=true;event('ALARM','PLC-IL-02',`${l.n} ATM DOOR AND TM GATE OPEN TOGETHER`,'ROBOT STOP')}}
+  {const og=tmGatesOpen();S.tm.P+=dt*(0.10-S.tm.P)/2;const k=og.find(x=>x.startsWith('PM'));if(k)S.tm.P+=dt*(S.pm[+k[2]].P-S.tm.P)*0.5;if(og.length>1&&!S.il9){S.il9=true;event('ALARM','PLC-IL-09',`TM GATES OPEN TOGETHER: ${og.map(gName).join(' + ')}`,'ROBOT STOP')}}stepRobots(dt);stepAL(dt);stepLL(dt);stepPM(dt);schedATM();schedVTM();
+  const active=S.atm.task||S.vtm.task||S.al.st==='aligning'||S.ll.some(l=>l.p==='pump'||l.p==='vent')||S.pm.some(p=>PROC.includes(p.st)||MAINT.includes(p.st));
+  if(!active&&!S.finished){S.idleT+=dt;if(S.idleT>30){S.idleT=0;
+    const blk=S.pm.filter(blocked);
+    if(blk.some(p=>p.w)||S.pm.every(blocked)){if(!S.woRep){S.woRep=true;event('WARNING','SCH-WO-01',`JOB WAITING FOR OPERATOR · ${blk.map(p=>p.n+' '+(p.st==='hold'?'ALARM HOLD':p.lkHold?'LEAK CHECK FAIL':p.st==='monwait'?'WAIT APPROVAL':p.cleanDue?'CLEAN REQUIRED':'DISABLED')+(p.w?' (WAFER #'+p.w.id+' INSIDE)':'')).join(', ')}`,'NOT A SCHEDULER DEADLOCK · CLEAR ALARM / RUN PM')}}
+    else{S.dl++;S.run=false;event('ALARM','SCH-DL-01','SCHEDULER DEADLOCK · ALL MODULES HEALTHY, NO PROGRESS 30 s','JOB HOLD · SNAPSHOT SAVED');results['S'+S.sch]={dead:true,t:S.t,done:S.done};renderCmp()}}}else{S.idleT=0;S.woRep=false}
+  if(!S.finished&&S.done+S.ab>=25){S.finished=true;S.run=false;
+    if(S.abort){event('INFO','JOB-END',`JOB ABORTED END · ${S.done} COMPLETE · ${Object.entries(S.rc).filter(([k])=>k!=='COMPLETE').map(([k,v])=>k+' '+v).join(', ')} · ALL WAFERS IN CARRIER`);return}
+    const w=S.done/(S.t/3600);results['S'+S.sch]={wph:w,qv:S.qv};renderCmp();event('INFO','JOB-END',`JOB END · ${S.done} COMPLETE · ${Object.entries(S.rc).filter(([k])=>k!=='COMPLETE').map(([k,v])=>k+' '+v).join(', ')||'NO NG'} · WPH ${w.toFixed(1)}`)}
+}
+function renderCmp(){const ks=Object.keys(results).sort();if(!ks.length)return;
+  $('cmpT').tBodies[0].innerHTML=ks.map(k=>{const r=results[k];return r.dead?`<tr><td>${k}</td><td style="color:#c00;font-weight:bold">DEADLOCK @${r.t.toFixed(0)}s</td><td class="n">-</td><td class="n">-</td></tr>`:`<tr><td>${k}</td><td style="color:#070;font-weight:bold">COMPLETE</td><td class="n">${r.wph.toFixed(1)}</td><td class="n">${r.qv}</td></tr>`}).join('')}
+
+/* ---------- colours (SEMI-style module state) ---------- */
+const COL={hold:'#ff3b3b',clean:'#c080ff',season:'#c080ff',monitor:'#c080ff',monwait:'#c080ff',idle:'#f4f4f4',heat:'#9fe29f',stab:'#9fe29f',ald:'#1fb81f',post:'#1fb81f',done:'#38c8f0',disabled:'#8c8c8c',fault:'#ff3b3b',pump:'#ffd400',vent:'#ffd400',vac:'#c5ddff',atm:'#f4f4f4',aligning:'#ffd400',ready:'#38c8f0',off:'#b0b0b0'};
+$('legend').innerHTML=[['IDLE','idle'],['PUMP/VENT/ALIGN','pump'],['HEAT/STAB','stab'],['PROCESS','ald'],['COMPLETE','done'],['VACUUM','vac'],['CLEAN/SEASON','clean'],['DISABLE','disabled'],['ALARM','fault']]
+  .map(([t,k])=>`<span><i style="display:inline-block;width:14px;height:12px;border:1px solid #000;background:${COL[k]};vertical-align:-2px"></i> ${t}</span>`).join('');
+
+/* ---------- SYSTEM mimic ---------- */
+const POS={LP:[70,290],ATM:[200,290],AL:[200,100],LLA:[348,200],LLB:[348,380],VTM:[560,290],PM0:[560,78],PM1:[718,290],PM2:[560,502]};
+function wafer(x,y,w){const c=w.res?RESC[w.res]:'#ffffff';return `<circle cx="${x}" cy="${y}" r="15" fill="${c}" stroke="#000"/><text x="${x}" y="${y+4}" text-anchor="middle" font-size="11" font-weight="bold">${w.id}</text>`}
+function modBox(x,y,w,h,fill,title,lines){return `<rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" fill="${fill}" stroke="#000"/>`+
+  `<rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="16" fill="#0a246a"/><text x="${x}" y="${y-h/2+12}" text-anchor="middle" fill="#fff" font-size="11" font-weight="bold">${title}</text>`+
+  lines.map((t,i)=>`<text x="${x}" y="${y+h/2-6-12*(lines.length-1-i)}" text-anchor="middle" font-size="10.5">${t}</text>`).join('')}
+function gate(x,y,vert,open){return vert?`<rect x="${x-14}" y="${y-4}" width="28" height="8" fill="${open?'#1fb81f':'#7a7a7a'}" stroke="#000"/>`:`<rect x="${x-4}" y="${y-14}" width="8" height="28" fill="${open?'#1fb81f':'#7a7a7a'}" stroke="#000"/>`}
+function renderSys(){
+  let h='';
+  h+=`<rect x="10" y="20" width="262" height="530" fill="none" stroke="#606060" stroke-dasharray="5 4"/><text x="18" y="34" font-size="11" fill="#404040" font-weight="bold">EFEM (ATM)</text>`;
+  h+=`<rect x="284" y="20" width="494" height="530" fill="none" stroke="#606060" stroke-dasharray="5 4"/><text x="292" y="34" font-size="11" fill="#404040" font-weight="bold">TM (VACUUM)</text>`;
+  const [lx,ly]=POS.LP;h+=`<rect x="${lx-32}" y="${ly-162}" width="64" height="324" fill="#fff" stroke="#000"/><rect x="${lx-32}" y="${ly-162}" width="64" height="16" fill="#0a246a"/><text x="${lx}" y="${ly-150}" text-anchor="middle" fill="#fff" font-size="11" font-weight="bold">LP1</text>`;
+  S.lp.forEach((w,i)=>{const c=w.home?(RESC[w.res]||'#1fb81f'):w.st==='wait'?'#c8c8c8':'#ffffff';h+=`<rect x="${lx-24}" y="${ly-140+i*11.8}" width="48" height="8" fill="${c}" stroke="${w.qv?'#ff6a00':'#606060'}" stroke-width="${w.qv?2:1}"/><text x="${lx+28}" y="${ly-133+i*11.8}" font-size="7" fill="#404040" text-anchor="end"></text>`});
+  h+=modBox(...POS.AL,92,62,COL[S.al.st==='aligning'?'aligning':S.al.st==='ready'?'ready':'idle'],'ALIGNER',[S.al.st==='aligning'?`ALIGN ${S.al.tm.toFixed(0)} s`:S.al.st==='ready'?'READY':'IDLE']);
+  S.ll.forEach((l,i)=>{const p=POS[i?'LLB':'LLA'];const off=l.role==='off';
+    h+=modBox(p[0],p[1],104,96,off?COL.off:COL[l.p],l.n,off?['NOT USED']:[{atm:'ATM',pump:'PUMP DOWN',vac:'VACUUM',vent:'VENT'}[l.p]+(l.leak?' (LEAK)':''),`<tspan class="mono">${l.pr<1?l.pr.toFixed(2):l.pr.toFixed(0)}</tspan> Torr`]);
+    const ab=gOpen(S.atm,i?'LLB':'LLA'),vb=gOpen(S.vtm,i?'LLB':'LLA');
+    h+=gate(p[0]-58,p[1],false,ab)+gate(p[0]+58,p[1],false,vb)});
+  const [vx,vy]=POS.VTM;h+=`<polygon points="${[0,1,2,3,4,5].map(k=>{const a=Math.PI/3*k+Math.PI/6;return (vx+90*Math.cos(a))+','+(vy+90*Math.sin(a))}).join(' ')}" fill="#c5ddff" stroke="#000"/><text x="${vx}" y="${vy+80}" text-anchor="middle" font-size="11" font-weight="bold">VTM ${S.tm.P.toFixed(3)} T</text>`;
+  h+=`<circle cx="${POS.ATM[0]}" cy="${POS.ATM[1]}" r="38" fill="#f4f4f4" stroke="#000"/><text x="${POS.ATM[0]}" y="${POS.ATM[1]+54}" text-anchor="middle" font-size="11" font-weight="bold">ATM ROBOT</text>`;
+  const gpos=[[560,160,true],[648,290,false],[560,420,true]];
+  S.pm.forEach((p,i)=>{const [x,y]=POS['PM'+i];const fill=p.fault&&p.faultRep?COL.fault:COL[p.st];
+    const st={idle:'IDLE',heat:'PRE-HEAT',stab:'STABILIZE',ald:`PROCESS ${p.cyc}/${TM.cycles}`,post:'POST PURGE',pump:'PUMP DOWN',hold:'ALARM HOLD',clean:'WET CLEAN PM',season:'SEASON (NO WAFER)',monitor:'MONITOR WAFER',monwait:'WAIT APPROVAL',done:p.w?(RESS[p.w.res]||'COMPLETE')+' · WAIT OUT':'WAIT OUT',disabled:p.cleanDue?'CLEAN REQUIRED':'DISABLE'}[p.st]+(p.lkHold?' · LEAK FAIL':'');
+    const w=i===1?120:160,hh=i===1?120:96;
+    h+=`<g data-pm="${i}" style="cursor:pointer">`+modBox(x,y,w,hh,fill,p.n,[st,`<tspan class="mono">${p.T.toFixed(1)}</tspan> °C  <tspan class="mono">${p.P.toFixed(2)}</tspan> Torr`])+'</g>';
+    if(p.st==='ald')h+=`<rect x="${x-w/2+6}" y="${y-hh/2+20}" width="${(w-12)*p.cyc/TM.cycles}" height="5" fill="#0a246a"/>`;
+    const vb=gOpen(S.vtm,'PM'+i);const g=gpos[i];h+=gate(g[0],g[1],g[2],vb)});
+  for(const [rb,home,reach] of [[S.atm,POS.ATM,64],[S.vtm,POS.VTM,76]]){let tx=home[0],ty=home[1]-1;
+    if(rb.task){const a=POS[rb.task.from],b=POS[rb.task.to],f=Math.max(0,Math.min(1,(rb.task.t/rb.task.dur-0.3)/0.4));const e=f<.5?2*f*f:1-((-2*f+2)**2)/2;tx=a[0]+(b[0]-a[0])*e;ty=a[1]+(b[1]-a[1])*e;
+      const dx=tx-home[0],dy=ty-home[1],d=Math.hypot(dx,dy)||1,k=Math.min(1,reach/d);tx=home[0]+dx*k;ty=home[1]+dy*k}
+    h+=`<line x1="${home[0]}" y1="${home[1]}" x2="${tx}" y2="${ty}" stroke="#505050" stroke-width="10" stroke-linecap="round"/><circle cx="${home[0]}" cy="${home[1]}" r="9" fill="#909090" stroke="#000"/>`;
+    if(rb.task)h+=wafer(tx,ty,rb.task.w)}
+  if(S.al.w)h+=wafer(POS.AL[0],POS.AL[1]+6,S.al.w);
+  S.ll.forEach((l,i)=>{if(l.w){const p=POS[i?'LLB':'LLA'];h+=wafer(p[0],p[1]-6,l.w)}});
+  S.pm.forEach((p,i)=>{if(p.w){const q=POS['PM'+i];h+=wafer(q[0],q[1]-4,p.w)}});
+  $('sysSvg').innerHTML=h;
+}
+$('sysSvg').addEventListener('click',e=>{const g=e.target.closest('[data-pm]');if(g)go('op',+g.dataset.pm+1)});
+
+/* ---------- PM P&ID ---------- */
+function valve(x,y,open,lab,vert){const c=open?'#1fb81f':'#ffffff';
+  const t=vert?`<polygon points="${x-9},${y-12} ${x+9},${y-12} ${x-9},${y+12} ${x+9},${y+12}" fill="${c}" stroke="#000"/>`:`<polygon points="${x-12},${y-9} ${x-12},${y+9} ${x+12},${y-9} ${x+12},${y+9}" fill="${c}" stroke="#000"/>`;
+  return t+`<rect x="${x-4}" y="${y-4}" width="8" height="8" fill="#000"/>`+`<text x="${vert?x+14:x}" y="${vert?y+4:y-14}" text-anchor="${vert?'start':'middle'}" font-size="10" font-weight="bold">${lab}</text>`}
+function aldValve(x,y,open,lab,cnt){const c=open?'#ff8a00':'#ffffff';
+  return `<rect x="${x-7}" y="${y-22}" width="14" height="10" fill="#0a246a" stroke="#000"/><line x1="${x}" y1="${y-12}" x2="${x}" y2="${y}" stroke="#000"/>`+
+  `<polygon points="${x-12},${y-9} ${x-12},${y+9} ${x+12},${y-9} ${x+12},${y+9}" fill="${c}" stroke="#000" stroke-width="1.5"/>`+
+  `<text x="${x}" y="${y-27}" text-anchor="middle" font-size="10" font-weight="bold">${lab}</text><text x="${x}" y="${y+22}" text-anchor="middle" font-size="9" class="mono">${cnt.toLocaleString('en-US')}</text>`}
+function pipe(pts,flow,col){return `<polyline points="${pts}" fill="none" stroke="${flow?(col||'#1f6fe0'):'#303030'}" stroke-width="${flow?4:2.5}"/>`}
+function box(x,y,w,h,t,v,fill){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill||'#fff'}" stroke="#000"/><text x="${x+w/2}" y="${y+13}" text-anchor="middle" font-size="10" font-weight="bold">${t}</text>`+(v!==undefined?`<rect x="${x+4}" y="${y+18}" width="${w-8}" height="16" fill="#000"/><text x="${x+w/2}" y="${y+30}" text-anchor="middle" font-size="11" fill="#00ff40" class="mono">${v}</text>`:'')}
+function amp(x,y,n,lvl,fill){return `<rect x="${x}" y="${y}" width="66" height="62" rx="8" fill="${fill}" stroke="#000"/><text x="${x+33}" y="${y+14}" text-anchor="middle" font-size="11" font-weight="bold">${n}</text><text x="${x+33}" y="${y+26}" text-anchor="middle" font-size="9">AMPOULE</text>`+
+  `<rect x="${x+8}" y="${y+32}" width="50" height="9" fill="#fff" stroke="#000"/><rect x="${x+8}" y="${y+32}" width="${50*lvl/100}" height="9" fill="${lvl<20?'#d00000':'#0a246a'}"/><text x="${x+33}" y="${y+55}" text-anchor="middle" font-size="9" class="mono">${lvl.toFixed(0)}% · 25°C</text>`}
+function gasBox(x,y,t,sub){return `<rect x="${x}" y="${y}" width="66" height="40" fill="#e8f0ff" stroke="#000"/><text x="${x+33}" y="${y+16}" text-anchor="middle" font-size="11" font-weight="bold">${t}</text><text x="${x+33}" y="${y+31}" text-anchor="middle" font-size="9">${sub}</text>`}
+function renderPM(){
+  const p=S.pm[pmSel];const [tma,h2o,n2]=p.valves;const act=PROC.includes(p.st);
+  const gvOpen=gOpen(S.vtm,'PM'+pmSel);
+  const TMAc='#ff8a00',H2Oc='#c040c0';let h='';
+  // --- TMA line (vapor draw) → ALD1 → IN-B
+  h+=pipe('74,70 330,70',tma,TMAc)+pipe('330,70 530,70 530,300',tma||n2,tma?TMAc:'#1f6fe0');
+  h+=`<line x1="160" y1="76" x2="310" y2="76" stroke="#c81e1e" stroke-width="2" stroke-dasharray="4 3"/><text x="235" y="92" text-anchor="middle" font-size="9" fill="#c81e1e">LINE HTR 40.0 °C</text>`;
+  h+=amp(8,39,'TMA',p.amp[0],'#fff3d0')+valve(130,70,p.en,'MV01')+aldValve(330,70,tma,'ALD1',p.vc[0]);
+  // --- N2 carrier/purge A → tee after ALD1
+  h+=pipe('74,130 400,130 400,70',n2)+gasBox(8,110,'N2','CARRIER A')+box(150,110,90,40,'MFC1',(n2?(PROC.includes(p.st)||p.st==='season'?200:50):0)+' sccm')+valve(300,130,n2,'AV05');
+  // --- H2O line (vapor draw) → ALD2 → IN-A
+  h+=pipe('74,190 330,190',h2o,H2Oc)+pipe('330,190 450,190 450,300',h2o||n2,h2o?H2Oc:'#1f6fe0');
+  h+=`<line x1="160" y1="196" x2="310" y2="196" stroke="#c81e1e" stroke-width="2" stroke-dasharray="4 3"/><text x="235" y="212" text-anchor="middle" font-size="9" fill="#c81e1e">LINE HTR 40.0 °C</text>`;
+  h+=amp(8,159,'H2O',p.amp[1],'#ddeeff')+valve(130,190,p.en,'MV03')+aldValve(330,190,h2o,'ALD2',p.vc[1]);
+  // --- N2 carrier/purge B → tee after ALD2
+  h+=pipe('74,250 390,250 390,190',n2)+gasBox(8,230,'N2','CARRIER B')+box(150,230,90,40,'MFC2',(n2?(PROC.includes(p.st)||p.st==='season'?200:50):0)+' sccm')+valve(300,250,n2,'AV06');
+  // --- vent
+  h+=pipe('74,340 400,340',false)+gasBox(8,320,'N2','VENT')+valve(300,340,false,'AV08');
+  // --- chamber
+  const fill=p.fault&&p.faultRep?'#ffb0b0':act?'#b8f0b8':'#d8d8d8';
+  h+=`<rect x="400" y="300" width="180" height="170" fill="${fill}" stroke="#000" stroke-width="2"/><rect x="410" y="308" width="160" height="10" fill="#9a9a9a" stroke="#000"/><line x1="490" y1="308" x2="490" y2="318" stroke="#000"/>`;
+  h+=`<text x="490" y="332" text-anchor="middle" font-size="9">DUAL-INLET SHOWERHEAD</text><text x="455" y="292" font-size="9" font-weight="bold" fill="${H2Oc}">IN-A H2O</text><text x="535" y="292" font-size="9" font-weight="bold" fill="${TMAc}">IN-B TMA</text>`;
+  h+=`<text x="490" y="366" text-anchor="middle" font-size="14" font-weight="bold">${p.n}</text>`;
+  h+=`<rect x="420" y="430" width="140" height="14" fill="${p.fault?'#7a7a7a':'#ff7a3a'}" stroke="#000"/><text x="490" y="460" text-anchor="middle" font-size="10" font-weight="bold">SUSCEPTOR / HEATER</text>`;
+  if(p.w)h+=`<ellipse cx="490" cy="426" rx="44" ry="5" fill="${p.w.st==='aborted'?'#ff3b3b':'#5a8ee0'}" stroke="#000"/><text x="490" y="412" text-anchor="middle" font-size="10" font-weight="bold">#${p.w.id}</text>`;
+  // --- gate valve
+  h+=`<rect x="580" y="365" width="40" height="40" fill="none" stroke="#000"/><rect x="595" y="355" width="10" height="60" fill="${gvOpen?'#1fb81f':'#7a7a7a'}" stroke="#000"/><text x="600" y="430" text-anchor="middle" font-size="10" font-weight="bold">GATE</text>`+box(630,364,80,40,'GATE V.',gvOpen?'OPEN':'CLOSE')+`<text x="716" y="388" font-size="10">→ VTM</text>`;
+  h+=box(630,300,80,40,'CHAM VAC',p.P.toFixed(3)+' T');
+  // --- exhaust
+  const tvPos=p.tv==='OPEN'?'100.0':p.tv==='HOLD'?p.tvLock.toFixed(1):Math.min(100,38/p.eff+(1-p.P)*20).toFixed(1);
+  h+=pipe('490,470 490,580 640,580',true,act?'#1f6fe0':'#606060')+valve(490,495,true,'TV',true)+valve(490,545,p.en,'AV07',true);
+  h+=box(515,476,100,40,'THROTTLE',`${p.tv==='HOLD'?'HOLD':p.tv==='PRESS'?'PRES':'OPEN'} ${tvPos}%`);
+  h+=`<rect x="560" y="566" width="56" height="28" fill="#f0e0c0" stroke="#000"/><text x="588" y="584" text-anchor="middle" font-size="10" font-weight="bold">TRAP</text>`;
+  h+=`<rect x="640" y="556" width="80" height="44" fill="#ffd9a0" stroke="#000"/><text x="680" y="574" text-anchor="middle" font-size="11" font-weight="bold">DRY PUMP</text><text x="680" y="590" text-anchor="middle" font-size="10">${p.en?'RUN':'STOP'}</text><circle cx="713" cy="562" r="4" fill="${p.en?'#1fb81f':'#7a7a7a'}" stroke="#000"/>`;
+  h+=`<line x1="720" y1="578" x2="744" y2="578" stroke="#303030" stroke-width="2.5"/><text x="748" y="574" font-size="9" font-weight="bold">SCRB</text><text x="748" y="586" font-size="9">OK</text>`;
+  // --- heater table
+  const tx=590,ty=8;const zones=[['CENTER',p.T,300,p.u],['EDGE',p.T-0.6+Math.sin(S.t)*0.05,300,Math.min(1,p.u*1.04)],['LID',150+(p.T-300)*0.1,150,0.31]];
+  h+=`<g font-size="10"><rect x="${tx}" y="${ty}" width="190" height="16" fill="#c81e1e"/><text x="${tx+6}" y="${ty+12}" fill="#fff" font-weight="bold">HEATER</text>`;
+  ['PV','SV','OUT%'].forEach((c,i)=>h+=`<text x="${tx+86+i*36}" y="${ty+12}" fill="#fff" font-weight="bold">${c}</text>`);
+  zones.forEach(([z,pv,sv,u],i)=>{const y=ty+16+i*18;const bad=Math.abs(pv-sv)>3;h+=`<rect x="${tx}" y="${y}" width="190" height="18" fill="#fff" stroke="#909090"/><text x="${tx+6}" y="${y+13}" font-weight="bold">${z}</text>`+
+    `<text x="${tx+86}" y="${y+13}" class="mono" fill="${bad?'#d00000':'#000'}">${pv.toFixed(1)}</text><text x="${tx+122}" y="${y+13}" class="mono">${sv.toFixed(0)}</text><text x="${tx+158}" y="${y+13}" class="mono">${(p.fault&&i<2?0:u*100).toFixed(0)}</text>`});
+  h+='</g>';
+  // --- utility
+  const ux=8,uy=392;h+=`<rect x="${ux}" y="${uy}" width="300" height="150" fill="#f0eee8" stroke="#808080"/><text x="${ux+6}" y="${uy+14}" font-size="11" font-weight="bold">UTILITY STATUS</text>`;
+  ['CDA HIGH','N2 HIGH','PCW FLOW','EXHAUST','SCRUBBER','WATER LEAK'].forEach((n,i)=>{const x=ux+10+(i%3)*98,y=uy+34+Math.floor(i/3)*20;h+=`<text x="${x}" y="${y}" font-size="11" fill="#14a014" font-weight="bold">✔</text><text x="${x+14}" y="${y}" font-size="10">${n}</text>`});
+  h+=`<g font-size="10"><text x="${ux+10}" y="${uy+86}" font-weight="bold">PCW</text>`;['FLOW','IN-T','OUT-T'].forEach((c,i)=>h+=`<text x="${ux+80+i*70}" y="${uy+86}" font-weight="bold">${c}</text>`);
+  [['CHAMBER','3.2 L/m','22.1','26.4'],['HEATER','2.8 L/m','22.0','24.9']].forEach((r,j)=>{const y=uy+104+j*18;h+=`<text x="${ux+10}" y="${y}">${r[0]}</text>`;r.slice(1).forEach((v,i)=>h+=`<text x="${ux+80+i*70}" y="${y}" class="mono">${v}</text>`)});
+  h+=`<text x="${ux+10}" y="${uy+142}" font-weight="bold">ALD VALVE LIFE</text><text x="${ux+120}" y="${uy+142}" class="mono">${(p.vc[0]/1e6).toFixed(2)}M · RATED: DATASHEET</text></g>`;
+  $('pmSvg').innerHTML=h;
+  // --- right panel
+  $('pmTtl').textContent='OPERATE - '+p.n;
+  const alm=p.fault&&p.faultRep;
+  const stName=alm?'ALARM':{idle:'IDLE · N2 IDLE PURGE',heat:'PRE-HEAT',stab:'STABILIZE',ald:'PROCESSING',post:'POST PURGE',pump:'PUMP DOWN',hold:'ALARM HOLD · LEAK?',clean:p.lkHold?'LEAK CHECK FAIL · HOLD':'WET CLEAN PM (DEMO)',season:'SEASONING (NO WAFER)',monitor:'MONITOR WAFER',monwait:'WAIT ENGINEER APPROVAL',done:(p.w&&p.w.res||'COMPLETE')+' · WAIT OUT',disabled:p.cleanDue?'CLEAN REQUIRED':'DISABLE'}[p.st];
+  $('mSt').textContent=stName;$('mSt').style.background=alm||p.lkHold?'#ff3b3b':COL[p.st];
+  $('mWf').textContent=p.w?`#${p.w.id}  FOUP-01 / SLOT ${p.w.id}`:'NO WAFER';
+  $('mMode').textContent=p.en?'AUTO':'MAINT (DISABLED)';
+  $('mTv').textContent=p.tv==='PRESS'?'PRESSURE CTRL · SV 1.00 T':p.tv==='HOLD'?`POSITION HOLD · ${p.tvLock.toFixed(1)} % (LEARNED)`:'FULL OPEN';$('bCln').disabled=!(!p.w&&p.st==='disabled'&&!p.fault);$('bApr').disabled=p.st!=='monwait';
+  $('mEn').setAttribute('aria-pressed',p.en);$('mDis').setAttribute('aria-pressed',!p.en);
+  const idx=stepIdx(p);
+  $('rStep').textContent=idx>=0?`${idx+1}/9 ${RS[idx]}`:p.st==='clean'?`PM ${p.cs+1}/4 ${CLN[p.cs][0]}`:p.st==='season'?`SEASON ${SEASON_CYC} CYC · NO WFR`:p.st==='monitor'?'MONITOR WAFER':p.st==='monwait'&&p.mon?`MON ${p.mon.thk.toFixed(2)}nm · PT ${p.mon.par}`:'-';
+  $('rCyc').textContent=`CYCLE ${p.st==='ald'?p.cyc+1:'-'} / ${TM.cycles}`;
+  $('rEta').textContent=PROC.includes(p.st)?`REMAIN ${remain(p).toFixed(1)} s`:'-';
+  $('rBar1').style.width=(PROC.includes(p.st)?(1-remain(p)/TOTAL)*100:p.st==='done'?100:0)+'%';
+  const sf=p.st==='ald'?p.phT/PH[p.ph]:p.st==='heat'?1-p.tm/TM.heat:p.st==='stab'?1-p.tm/TM.stab:p.st==='post'?1-p.tm/TM.post:p.st==='pump'?1-p.tm/TM.pdown:0;
+  $('rBar2').style.width=Math.max(0,Math.min(1,sf))*100+'%';
+  {const g=GOLDPM[pmSel];$('fA').textContent=p.pkA!=null?`${p.pkA.toFixed(3)} (${(p.pkA/g.A*100).toFixed(0)}%)`:'-';$('fB').textContent=p.pkB!=null?`${p.pkB.toFixed(3)} (${(p.pkB/g.B*100).toFixed(0)}%)`:'-';$('fA').style.color=p.pkA!=null&&p.pkA/g.A<0.2?'#d00000':'#000'}
+  $('fT').textContent=`${(p.cyc*GPC).toFixed(2)} / ${(TM.cycles*GPC).toFixed(1)}`;
+  $('fC').textContent=`${(p.acc/1000).toFixed(2)}/3.0 µm`;$('fC').style.color=p.acc>2700?'#d00000':'#000';
+  const ck=[['Abort Alarm Off',!alm],['Module Enabled',p.en],['Heater In Range (±3 °C)',Math.abs(p.T-300)<=3],['Ampoule Level ≥ 20 %',Math.min(...p.amp)>=20],
+    [`Gate IL: P(PM) ≤ P(TM) ${S.tm.P.toFixed(3)} T`,p.P<=S.tm.P],['ALD1 / ALD2 Closed',!(tma||h2o)],['Chamber Clean Due < 3.0 µm',p.acc<3000]];
+  $('pmCk').innerHTML=ck.map(([t,o])=>`<span class="${o?'ok':'ng'}"></span><span>${t}</span>`).join('');
+  $('hRcp').textContent='ALD_AL2O3_300C_40CYC';$('hStep').textContent=idx>=0?`${idx+1}/9 ${RS[idx]}${p.st==='ald'?' C'+(p.cyc+1):''}`:'-';
+}
+$('mEn').onclick=()=>{const p=S.pm[pmSel];if(p.fault){event('WARNING','MOD-EN-01',`${p.n} ENABLE REJECTED · HEATER FAULT ACTIVE`);return}p.en=true;if(p.st==='disabled')p.st='idle';event('INFO','MOD-EN',`${p.n} ENABLED BY OPERATOR`)};
+$('bCln').onclick=()=>{const p=S.pm[pmSel];if(p.w||p.st!=='disabled'||p.fault)return;p.st='clean';p.cs=0;p.tm=CLN[0][1];event('INFO','PM-CLN-03',`${p.n} WET CLEAN PM START · VENT → SHIELD/LINER SWAP → PUMP → LEAK CHECK → SEASON ${SEASON_CYC} CYC (NO WAFER) → MONITOR WAFER → APPROVAL (DEMO TIMING, REAL: HOURS)`,undefined,S.pm.indexOf(p))};
+$('bApr').onclick=()=>{const p=S.pm[pmSel];if(p.st!=='monwait')return;p.cleanDue=false;p.en=true;p.tvW1=p.tvW2=false;p.blT=S.t;p.st='idle';event('INFO','PM-CLN-02',`${p.n} RETURN TO PRODUCTION · APPROVED BY ENGINEER · SPC BASELINE RESET`,'MES: PM EVENT CLOSE (PLANNED)',pmSel)};
+$('mDis').onclick=()=>{const p=S.pm[pmSel];p.en=false;if(p.st==='idle')p.st='disabled';event('INFO','MOD-DIS',`${p.n} DISABLED BY OPERATOR · CURRENT WAFER WILL FINISH`)};
+
+/* ---------- RECIPE ---------- */
+function renderRcp(){
+  $('rcpTtl').textContent=`RECIPE - PROCESS (PM${pmSel+1})`;
+  const cur=stepIdx(S.pm[pmSel]);
+  const rows=[['1','PRE-HEAT','20.00','CLOSE','CLOSE','200 / 200','300','PRESS · 1.00 T','','TIME & |ΔT| < 1 °C'],
+    ['2','STABILIZE','10.00','CLOSE','CLOSE','200 / 200','300','PRESS → POS LOCK','','TIME'],
+    ['3','TMA PULSE','0.05','OPEN','CLOSE','200 / 200','300','POS HOLD','┐','TIME'],
+    ['4','PURGE1','0.60','CLOSE','CLOSE','200 / 200','300','POS HOLD','│ x40','TIME'],
+    ['5','H2O PULSE','0.05','CLOSE','OPEN','200 / 200','300','POS HOLD','│','TIME'],
+    ['6','PURGE2','1.00','CLOSE','CLOSE','200 / 200','300','POS HOLD','┘','TIME'],
+    ['7','POST PURGE','8.00','CLOSE','CLOSE','200 / 200','300','PRESS · 1.00 T','','TIME'],
+    ['8','PUMP','6.00','CLOSE','CLOSE','0 / 0','300','FULL OPEN','','P ≤ 0.05 T (BASE)'],
+    ['9','END','-','CLOSE','CLOSE','0 / 0','300','FULL OPEN','','UNLOAD · GATE IL']];
+  $('rcpT').tBodies[0].innerHTML=rows.map((r,i)=>`<tr class="${i===cur?'cur':''}">${r.map((c,j)=>`<td class="${[2,6].includes(j)?'n':''}" style="${(j===3||j===4)&&c==='OPEN'?'color:#b05000;font-weight:bold':''}">${c}</td>`).join('')}</tr>`).join('')}
+
+/* ---------- TREND ---------- */
+function drawTrend(){
+  const cv=$('trend');const w=cv.clientWidth,h=cv.clientHeight;if(!w)return;const dpr=devicePixelRatio||1;if(cv.width!==w*dpr){cv.width=w*dpr;cv.height=h*dpr}
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#000';g.fillRect(0,0,w,h);
+  const win=+$('trWin').value,d=tr[pmSel],L=60,R=w-70,T=14,B=h-30;
+  g.strokeStyle='#1e3a1e';g.lineWidth=1;g.font='11px Consolas,monospace';
+  for(let i=0;i<=8;i++){const y=T+(B-T)*i/8;g.beginPath();g.moveTo(L,y);g.lineTo(R,y);g.stroke();g.fillStyle='#ffd400';g.fillText((304-i).toFixed(0),20,y+4);g.fillStyle='#00e040';g.fillText((2.0-0.25*i).toFixed(2),R+10,y+4)}
+  for(let i=0;i<=win/5;i++){const x=L+(R-L)*i/(win/5);g.beginPath();g.moveTo(x,T);g.lineTo(x,B);g.stroke();g.fillStyle='#9ad49a';g.fillText(`-${win-i*5}s`,x-12,h-10)}
+  g.strokeStyle='#606060';g.strokeRect(L,T,R-L,B-T);
+  if(d.length<2)return;const t1=d[d.length-1][0],t0=t1-win;const X=t=>L+(R-L)*(t-t0)/win;
+  const YT=v=>B-(B-T)*(v-296)/8,YP=v=>B-(B-T)*v/2.0;const bw=Math.max(1,(R-L)/win*0.01);
+  g.save();g.beginPath();g.rect(L,T,R-L,B-T);g.clip();
+  if($('tvV').checked)for(const s of d){if(s[0]<t0)continue;if(s[3]){g.fillStyle='rgba(64,192,255,.35)';g.fillRect(X(s[0]),T,bw,B-T)}else if(s[4]){g.fillStyle='rgba(255,96,192,.35)';g.fillRect(X(s[0]),T,bw,B-T)}}
+  for(const [k,col,Y] of [[2,'#ffd400',YT],[1,'#00e040',YP]]){if((k===2&&!$('tvT').checked)||(k===1&&!$('tvP').checked))continue;g.strokeStyle=col;g.lineWidth=1.3;g.beginPath();let f=true;for(const s of d){if(s[0]<t0)continue;const y=Math.max(T,Math.min(B,Y(s[k])));f?g.moveTo(X(s[0]),y):g.lineTo(X(s[0]),y);f=false}g.stroke()}
+  g.restore();
+  const last=d[d.length-1];g.fillStyle='#ffd400';g.fillText(`PV ${last[2].toFixed(2)} °C`,L+8,T+14);g.fillStyle='#00e040';g.fillText(`P ${last[1].toFixed(3)} Torr`,L+130,T+14);
+}
+$('trWin').onchange=()=>drawTrend();for(const id of ['tvT','tvP','tvV'])$(id).onchange=drawTrend;
+
+/* ---------- DIO ---------- */
+function renderIO(){
+  const p=S.pm,l=S.ll;const oc=v=>v?['OPEN','#070']:['CLOSE','#000'];
+  const rows=[['PM1_TC_PV','%IW100','AI',p[0].T.toFixed(2)+' °C'],['PM1_PRS_PV','%IW102','AI',p[0].P.toFixed(3)+' Torr'],['PM1_ALD1_TMA','%QX10.0','DO',...oc(p[0].valves[0])],['PM1_ALD2_H2O','%QX10.1','DO',...oc(p[0].valves[1])],['PM1_AV05_06_N2','%QX10.2','DO',...oc(p[0].valves[2])],['PM1_ALD1_CNT','%MD110','MD',p[0].vc[0].toLocaleString('en-US')],['PM1_TV_MODE','%MW112','MW',p[0].tv],['PM1_GATE_IL','%MX114.0','MX',p[0].P<=S.tm.P&&!p[0].valves[0]&&!p[0].valves[1]?'1':'0'],
+    ['PM1_TV_LOCK','%MW116','MW',S.pm[0].tvLock.toFixed(1)+' %'],['TM_PRS','%IW500','AI',S.tm.P.toFixed(3)+' Torr'],['TM_GATE_OPEN_N','%MW502','MW',String(tmGatesOpen().length)],
+    ['PM2_TC_PV','%IW200','AI',p[1].T.toFixed(2)+' °C'],['PM2_HTR_OK','%IX20.0','DI',p[1].fault?'0':'1',p[1].fault?'#c00':'#070'],['PM3_TC_PV','%IW300','AI',p[2].T.toFixed(2)+' °C'],
+    ['LLA_PRS','%IW400','AI',l[0].pr.toFixed(2)+' Torr'],['LLA_GATE_VAC','%QX40.0','DO','CLOSE'],['LLB_PRS','%IW410','AI',l[1].pr.toFixed(2)+' Torr'],
+    ['VTM_BUSY','%IX50.0','DI',S.vtm.task?'1':'0'],['ATM_BUSY','%IX60.0','DI',S.atm.task?'1':'0'],['PLC_SCAN_US','%MW900','MW',(980+Math.floor(S.r()*60))+' µs'],['PLC_WDT','%MX900.0','MX','OK','#070']];
+  $('iot').tBodies[0].innerHTML=rows.map(r=>`<tr><td class="mono">${r[0]}</td><td class="mono">${r[1]}</td><td style="text-align:center">${r[2]}</td><td class="n" style="color:${r[4]||'#000'}">${r[3]}</td><td style="text-align:center"><i class="lamp ${r[4]==='#c00'?'al':r[3]==='OPEN'||r[3]==='1'||r[4]==='#070'?'on':''}"></i></td></tr>`).join('')}
+$('i6').onclick=()=>{const og=tmGatesOpen().filter(n=>n!=='PM1'),p=S.pm[1];
+  if(og.length){ilk(`<b style="color:#c00">REJECTED BY PLC</b> · PLC-IL-09: ${og.map(gName).join(', ')} gate already open (VTM pick/place). Only one TM-side gate at a time.`,false);event('WARNING','ILK-IL-09','PM2 GATE OPEN REJECTED (PLC)')}
+  else if(p.P>S.tm.P||p.valves[0]||p.valves[1]){ilk(`IL-09 pass (no other TM gate open) → <b style="color:#c00">REJECTED BY PLC</b> · PLC-IL-05: PM2 ${p.P.toFixed(3)} T vs TM ${S.tm.P.toFixed(3)} T${p.valves[0]||p.valves[1]?', ALD valve open':''}`,false);event('WARNING','ILK-IL-05','PM2 GATE OPEN REJECTED (PLC)')}
+  else ilk('<b style="color:#070">ACCEPTED</b> · IL-09 pass (no other TM gate open), IL-05 pass (PM2 base ≤ TM, ALD valves closed)',true)};
+const ilk=(html,ok)=>{$('imsg').innerHTML=html;$('imsg').style.background=ok?'#e8ffe8':'#ffe8e8'};
+$('i5').onclick=()=>{const p=S.pm[0];const pOk=p.P<=S.tm.P,vOk=!p.valves[0]&&!p.valves[1];if(pOk&&vOk)ilk(`<b style="color:#070">ACCEPTED</b> · PM1 ${p.P.toFixed(3)} T ≤ TM ${S.tm.P.toFixed(3)} T, ALD valves closed`,true);else{ilk(`<b style="color:#c00">REJECTED BY PLC</b> · PLC-IL-05: ${!pOk?`PM1 ${p.P.toFixed(3)} T &gt; TM ${S.tm.P.toFixed(3)} T`:''}${!pOk&&!vOk?' · ':''}${!vOk?'ALD valve open':''}. Residual precursor must not flow back into the TM.`,false);event('WARNING','ILK-IL-05','PM1 GATE OPEN REJECTED (PLC)')}};
+$('i1').onclick=()=>{const l=S.ll[0];if(l.p!=='vac'){ilk(`<b style="color:#c00">REJECTED BY CTC</b> · ALM-03: LL-A ${l.pr.toFixed(1)} Torr &gt; 0.1 Torr`,false);event('WARNING','ILK-ALM-03','LL-A GATE OPEN REJECTED (CTC)')}else ilk('<b style="color:#070">ACCEPTED</b> · LL-A vacuum confirmed, gate OPEN command sent',true)};
+$('i2').onclick=()=>{ilk('<b style="color:#c00">REJECTED BY CTC</b> · forbidden valve set TMA+H2O. PLC-IL-07 blocks it again in the PLC scan.',false);event('WARNING','ILK-IL-07','PM1 TMA+H2O OPEN REJECTED')};
+$('i3').onclick=()=>{const p=S.pm[1];if(p.fault){ilk('<b style="color:#c00">REJECTED BY PLC</b> · PLC-IL-11 PM2_HTR_OK = 0',false);event('WARNING','ILK-IL-11','PM2 HEATER ON REJECTED (PLC)')}else ilk('<b style="color:#070">ACCEPTED</b> · PM2 heater OK, temperature below 450 °C limit',true)};
+$('i4').onclick=()=>{const l=S.ll[0];if(l.p!=='vac'){ilk(`CTC interlock bypassed (engineer test mode) → <b style="color:#c00">REJECTED BY PLC</b> · PLC-IL-03 LL-A ${l.pr.toFixed(1)} Torr. Hard interlock holds even when soft interlock is bypassed.`,false);event('WARNING','ILK-IL-03','BYPASS TEST · PLC HARD INTERLOCK HELD')}else ilk('LL-A is at vacuum, both interlocks pass',true)};
+
+/* ---------- ALARM / LOG ---------- */
+const LC={ALARM:'#c00',WARNING:'#a06000',INFO:'#0a246a'};
+function renderAlm(){const a=EV.filter(e=>e.lvl!=='INFO');const act=activeAlarms();$('aCnt').textContent=`ACTIVE ${act.length} · UNACKED ${act.filter(e=>!e.ack).length} · LISTED ${a.length}`;
+  $('at').tBodies[0].innerHTML=a.length?a.map(e=>{const live=e.lvl==='ALARM'&&!e.clr,ok=condOk(e);const st=e.lvl!=='ALARM'?'-':e.clr?'CLEARED':e.ack?'ACKED':'ACTIVE';
+    const op=!live?'':!e.ack?`<button class="b" data-ack="${e.id}" style="height:20px;font-size:11px">ACK</button>`:`<button class="b" data-clr="${e.id}" style="height:20px;font-size:11px" ${ok?'':'disabled title="Cause not resolved"'}>CLEAR</button>${ok?'':' <span style="font-size:10px;color:#a00">CAUSE ON</span>'}`;
+    return `<tr><td class="mono">${fmtT(e.t)}</td><td style="color:${LC[e.lvl]};font-weight:bold">${e.lvl}</td><td class="mono">${e.code}</td><td>${e.mod!=null?S.pm[e.mod].n:'SYSTEM'}</td><td style="${live?(e.ack?'background:#fff0c0':'background:#ffd0d0'):''}">${e.txt}</td><td>${e.act}</td><td style="text-align:center;font-weight:bold;color:${st==='ACTIVE'?'#c00':st==='ACKED'?'#a06000':'#070'}">${st}</td><td>${op}</td></tr>`}).join(''):'<tr><td colspan="8" style="color:#777">NO ALARM</td></tr>'}
+function renderLog(){const only=$('logJob').checked;const L=EV.filter(e=>!only||e.lot===S.lot);$('lt').tBodies[0].innerHTML=L.length?L.map(e=>`<tr><td class="mono">${fmtT(e.t)}</td><td class="mono">${e.lot}</td><td style="color:${LC[e.lvl]};font-weight:bold">${e.lvl}</td><td class="mono">${e.code}</td><td>${e.mod!=null?S.pm[e.mod].n:'SYSTEM'}</td><td>${e.user}</td><td>${e.txt}</td></tr>`).join(''):'<tr><td colspan="7" style="color:#777">NO EVENT</td></tr>'}
+$('logJob').onchange=renderLog;
+const ackE=e=>{if(!e.ack){e.ack=true;event('INFO','ALM-ACK',`ACK ${e.code}`,undefined,e.mod)}};
+const clrE=e=>{if(e.ack&&!e.clr&&condOk(e)){e.clr=true;event('INFO','ALM-CLR',`CLEAR ${e.code}`,undefined,e.mod)}};
+const syncBuzz=()=>{if(!activeAlarms().some(e=>!e.ack))buzz=false};
+$('at').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const id=+(b.dataset.ack||b.dataset.clr);const e=EV.find(x=>x.id===id);if(!e)return;b.dataset.ack?ackE(e):clrE(e);syncBuzz();renderAlm()});
+$('aAck').onclick=()=>{activeAlarms().forEach(ackE);syncBuzz();renderAlm()};
+$('aClr').onclick=()=>{activeAlarms().forEach(clrE);syncBuzz();renderAlm()};
+$('aHist').onclick=()=>{const keep=activeAlarms();EV.splice(0,EV.length,...keep);renderAlm();renderLog()};
+$('aBuzz').onclick=$('hBuzz').onclick=()=>{buzz=false};
+
+/* ---------- header / system panel ---------- */
+function renderHdr(){
+  const now=new Date();$('hClock').textContent=now.toTimeString().slice(0,8);$('hDate').textContent=now.toISOString().slice(0,10)+' '+['SUN','MON','TUE','WED','THU','FRI','SAT'][now.getDay()];
+  $('hLog').textContent=`D${now.toISOString().slice(0,10).replace(/-/g,'')}_CTC.log`;
+  const act=activeAlarms();const h=$('hAlm');
+  if(act.length){h.textContent=`[${act[0].code}] ${act[0].txt}`;h.style.background='#ff3b3b';h.style.color='#fff'}else{h.textContent='NO ACTIVE ALARM';h.style.background='#fff';h.style.color='#555'}
+  $('hAlmBtn').className='b'+(act.length?' red'+(buzz&&act.some(e=>!e.ack)?' blink':''):'');
+  const st=S.finished?(S.abort?'ABORTED':'COMPLETE'):S.abort?'ABORTING':S.run?(S.woRep?'WAIT OPERATOR':act.length?'RUN · ALARM':'RUN'):S.t>0?'PAUSE':'IDLE';const c=$('hCtl');c.textContent=st;
+  c.style.background=act.length?'#ff3b3b':st==='RUN'?'#1fb81f':st==='COMPLETE'?'#38c8f0':st==='PAUSE'?'#ffd400':'#fff';c.style.color=act.length||st==='RUN'?'#fff':'#000';
+  if(page==='sys'){$('hRcp').textContent=S.t>0?'ALD_AL2O3_300C_40CYC':'-';$('hStep').textContent=S.t>0?`WAFER ${S.done+S.ab}/25`:'-'}
+}
+function renderSysPanel(){
+  $('kDone').textContent=`${S.done+S.ab} / 25`;$('kT').textContent=S.t.toFixed(0)+' s';
+  const wph=S.t>60&&S.done?S.done/(S.t/3600):null;$('kWph').textContent=wph?wph.toFixed(1):'-';$('kQ').textContent=S.qv;$('kAb').textContent=S.ab;
+  $('kU').textContent=S.t>0?`${(S.atm.busy/S.t*100).toFixed(0)}% / ${(S.vtm.busy/S.t*100).toFixed(0)}%`:'-';
+  $('jLot').textContent=S.t>0?S.lot:'-';$('jBar').style.width=((S.done+S.ab)/25*100)+'%';
+  const ck=startChecks();
+  $('sysCk').innerHTML=ck.map(([t,o,g])=>`<span class="${o?'ok':'ng'}" style="${g?'':'opacity:.45'}"></span><span style="${g?'':'color:#777'}">${t}${g?'':' (INFO)'}</span>`).join('');
+  $('bAbort').textContent=S.abortArm&&performance.now()-S.abortArm<3000?'CONFIRM ABORT':'ABORT';
+  $('bStart').disabled=S.run||S.finished||!canStart();$('bPause').disabled=!S.run||S.abort;$('bReset').disabled=$('bInit').disabled=S.run;$('sch').disabled=S.t>0;
+}
+function renderAll(){renderHdr();if(page==='sys'){renderSys();renderSysPanel()}if(page==='pm')renderPM();if(page==='trd')drawTrend();if(page==='dio')renderIO();if(page==='rcp')renderRcp()}
+
+/* ---------- PID tuning (E8) ---------- */
+const VERS=[{k:0,n:'v0 ON/OFF',d:'±1 °C hysteresis',col:'#8c8c8c'},{k:1,n:'v1 PID BASIC',d:'no anti-windup',col:'#d00000'},{k:2,n:'v2 + ANTI-WINDUP',d:'conditional I, D on PV + filter',col:'#d08000'},{k:3,n:'v3 + SP RAMP',d:'SP 2.5 °C/s',col:'#1f6fe0'},{k:4,n:'v4 + DIST. FF',d:'door signal feed-forward',col:'#14a014'}];
+const showV=new Set([0,1,2,3,4]);
+$('vers').innerHTML=VERS.map(v=>`<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" checked data-v="${v.k}"><i style="width:22px;height:4px;background:${v.col};display:inline-block"></i><b>${v.n}</b><span style="color:#555">${v.d}</span></label>`).join('');
+$('vers').addEventListener('change',e=>{const v=+e.target.dataset.v;e.target.checked?showV.add(v):showV.delete(v);drawPid()});
+for(const id of ['kp','ki','kd'])$(id).addEventListener('input',()=>{pidCache=null;drawPid()});
+let pidCache=null;
+function simPID(ver,Kp,Ki,Kd){
+ const r=rng(42),dt=0.05,C=600,P=2000,Ta=25,N=40,SP=300,Tend=700,dist=450;
+ let T=Ta,R=0.2,buf=new Array(N).fill(0),u=0,I=0,prevPV=Ta,prevE=0,dF=0,spR=Ta,on=false;const out=[];
+ for(let k=0;k*dt<=Tend;k++){const t=k*dt;if(t>=dist)R=0.15;const pv=T+gauss(r)*0.15;
+  if(k%2===0){const cdt=0.1;
+   if(ver===0){if(pv<SP-1)on=true;else if(pv>SP+1)on=false;u=on?1:0}
+   else{let sp=SP;if(ver>=3){spR=Math.min(SP,spR+2.5*cdt);sp=spR}
+    const e=sp-pv;let d;if(ver===1)d=(e-prevE)/cdt;else{const raw=-(pv-prevPV)/cdt;dF+=(raw-dF)*cdt/(cdt+2);d=dF}
+    const ff=(ver>=4&&t>=dist)?(sp-Ta)*(1/0.15-1/0.2)/P:0;
+    let uu=ff+Kp*e+I+Kd*d;
+    if(ver===1)I+=Ki*e*cdt;else{const sat=uu>1||uu<0;if(!(sat&&Math.sign(e)===Math.sign(uu-0.5)))I+=Ki*e*cdt}
+    uu=ff+Kp*e+I+Kd*d;u=Math.max(0,Math.min(1,uu));prevPV=pv;prevE=e}}
+  buf.push(u);const ud=buf.shift();T+=dt*(P*ud-(T-Ta)/R)/C;if(k%10===0)out.push([t,T])}
+ const pre=out.filter(p=>p[0]<dist);const mx=Math.max(...pre.map(p=>p[1]));const os=Math.max(0,(mx-SP)/(SP-Ta)*100);
+ let settle=null;for(let i=0;i<pre.length;i++){if(pre.slice(i).every(p=>Math.abs(p[1]-SP)<=1)){settle=pre[i][0];break}}
+ const ss=pre.filter(p=>p[0]>=330);const rms=Math.sqrt(ss.reduce((a,p)=>a+(p[1]-SP)**2,0)/ss.length);
+ const dmax=Math.max(...out.filter(p=>p[0]>=dist).map(p=>Math.abs(p[1]-SP)));
+ return {out,os,settle,rms,dmax}}
+function drawPid(){
+  const Kp=+$('kp').value,Ki=+$('ki').value,Kd=+$('kd').value;$('kpv').textContent=Kp.toFixed(3);$('kiv').textContent=Ki.toFixed(4);$('kdv').textContent=Kd.toFixed(2);
+  if(!pidCache)pidCache=VERS.map(v=>simPID(v.k,Kp,Ki,Kd));
+  const cv=$('pidc');const w=cv.clientWidth,h=cv.clientHeight;if(!w)return;const dpr=devicePixelRatio||1;cv.width=w*dpr;cv.height=h*dpr;const g=cv.getContext('2d');g.scale(dpr,dpr);
+  const L=46,R=w-10,T=10,B=h-24;const X=t=>L+(R-L)*t/700,Y=v=>B-(B-T)*v/420;
+  g.font='11px Tahoma,Arial';g.strokeStyle='#d8d8d8';g.fillStyle='#404040';
+  for(const v of [0,100,200,300,400]){g.beginPath();g.moveTo(L,Y(v));g.lineTo(R,Y(v));g.stroke();g.fillText(v+'°C',4,Y(v)+4)}
+  for(const t of [0,100,200,300,400,500,600,700])g.fillText(t+'s',Math.min(X(t)-10,R-30),h-6);
+  g.fillStyle='rgba(255,212,0,.18)';g.fillRect(X(450),T,R-X(450),B-T);g.fillStyle='#806000';g.fillText('DISTURBANCE',X(455),T+12);
+  g.strokeStyle='#000';g.strokeRect(L,T,R-L,B-T);
+  VERS.forEach((v,i)=>{if(!showV.has(v.k))return;g.strokeStyle=v.col;g.lineWidth=v.k===4?2.2:1.4;g.beginPath();pidCache[i].out.forEach((p,j)=>j?g.lineTo(X(p[0]),Y(p[1])):g.moveTo(X(p[0]),Y(p[1])));g.stroke()});
+  g.lineWidth=1;
+  const best={os:Math.min(...pidCache.map(r=>r.os)),rms:Math.min(...pidCache.map(r=>r.rms)),dmax:Math.min(...pidCache.map(r=>r.dmax))};
+  $('ptab').tBodies[0].innerHTML=VERS.map((v,i)=>{const r=pidCache[i];const b=(val,x)=>val===x?'background:#d8ffd8;font-weight:bold':'';
+    return `<tr><td><i style="width:18px;height:4px;background:${v.col};display:inline-block;vertical-align:middle;margin-right:6px"></i>${v.n}</td><td class="n" style="${b(r.os,best.os)}">${r.os.toFixed(1)} %</td><td class="n" style="${r.settle?'':'color:#c00'}">${r.settle?r.settle.toFixed(0)+' s':'NOT SETTLED'}</td><td class="n" style="${b(r.rms,best.rms)}">${r.rms.toFixed(2)} °C</td><td class="n" style="${b(r.dmax,best.dmax)}">${r.dmax.toFixed(1)} °C</td></tr>`}).join('')}
+
+/* ---------- buttons ---------- */
+$('fPM2').onclick=()=>{const p=S.pm[1];if(p.fault)return;p.fault=true;p.faultRep=false;event('WARNING','SIM-INJ','FAULT INJECTED: PM2 HEATER OPEN')};
+$('fLL').onclick=()=>{S.ll[0].leak=true;event('WARNING','LL-PD-01','FAULT INJECTED: LL-A LEAK · PUMP DOWN x3')};
+$('fPM1').onclick=()=>{S.pm[0].leak=true;event('WARNING','SIM-INJ','FAULT INJECTED: PM1 SLOW PUMP (LEAK) · BASE 0.12 T')};
+$('fPM3').onclick=()=>{S.pm[2].stuck=true;event('WARNING','SIM-INJ','FAULT INJECTED: PM3 ALD1 STUCK CLOSED')};
+$('fFix').onclick=()=>{for(const p of S.pm){p.fault=false;p.faultRep=false;p.leak=false;p.stuck=false;if(!p.cleanDue&&p.st!=='monwait'){p.en=true;if(p.st==='disabled')p.st='idle'}}S.ll[0].leak=false;
+  event('INFO','RCV-01','SIM FAULTS CLEARED · MODULES RE-ENABLED (EXCEPT CLEAN REQUIRED) · HOLD / LEAK CHECK RESUME · WAFER RESULTS UNCHANGED · ALARMS NEED ACK + CLEAR')};
+$('bStart').onclick=()=>{if(S.finished||S.run)return;if(!canStart()){const ng=startChecks().filter(([,o,g])=>g&&!o).map(x=>x[0]);event('WARNING','JOB-START-NG',`START REJECTED · ${ng.join(', ')}`);renderAll();return}
+  S.run=true;if(S.t===0)event('INFO','JOB-START',`JOB START · ${S.lot} · SCHEDULER S${S.sch}`);else event('INFO','JOB-RESUME','JOB RESUME');renderAll()};
+$('bPause').onclick=()=>{if(S.abort)return;S.run=false;event('INFO','JOB-PAUSE','JOB PAUSE BY OPERATOR · WAFER STATE KEPT');renderAll()};
+const newJob=(code,msg)=>{const prev=S.lot;activeAlarms().forEach(e=>{e.ack=e.clr=true;e.act+=' · CLOSED BY '+code});init();event('INFO',code,`${msg} · PREV ${prev} CLOSED · NEW ${S.lot}`)};
+$('bReset').onclick=()=>{if(S.run)return;newJob('JOB-NEW','NEW JOB')};
+$('bInit').onclick=()=>{if(S.run)return;newJob('SYS-INIT','SYSTEM INITIAL · ALL MODULES HOME')};
+$('cmpClr').onclick=()=>{for(const k in results)delete results[k];$('cmpT').tBodies[0].innerHTML='<tr><td colspan="4" style="color:#777">Run S0 / S1 to compare</td></tr>'};
+$('sch').onchange=()=>init();
+$('bAbort').onclick=()=>{if(S.t===0||S.finished||S.abort)return;const now=performance.now();if(!S.abortArm||now-S.abortArm>3000){S.abortArm=now;renderAll();return}
+  S.abortArm=0;S.abort=true;S.next=25;for(const w of S.lp)if(w.st==='wait'){w.res='NOT PROCESSED';w.st='aborted';homeCount(w)}
+  S.run=true;event('ALARM','JOB-ABORT','JOB ABORT BY OPERATOR · STOP DISPATCH → PM ABORT (PARTIAL / NOT PROCESSED) → POST PURGE → PUMP → ALL WAFERS RETURN','SAFE STOP SEQUENCE');renderAll()};
+
+/* ---------- main loop ---------- */
+let last=performance.now(),acc=0,uiT=0;
+function frame(now){
+  const realDt=Math.min(0.1,(now-last)/1000);last=now;
+  const wasRun=S.run;if(S.run||S.pm.some(p=>MAINT.includes(p.st))){const simDt=realDt*(+$('spd').value);const h=0.005;const n=Math.ceil(simDt/h);const hh=simDt/n;
+    for(let i=0;i<n;i++){step(hh);acc+=hh;if(acc>=0.01){acc=0;for(let j=0;j<3;j++){const p=S.pm[j];tr[j].push([S.t,p.P,p.T,p.valves[0],p.valves[1]]);if(tr[j].length>6200)tr[j].shift()}}if(wasRun&&!S.run)break}}
+  uiT+=realDt;if(uiT>0.1){uiT=0;renderAll()}
+  requestAnimationFrame(frame)}
+new ResizeObserver(()=>{if(page==='tmp')drawPid()}).observe(document.body);
+init();go('op',0);event('INFO','SYS-BOOT','CTC STARTED · PLC LINK OK · HOST ONLINE-REMOTE');drawPid();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

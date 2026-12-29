@@ -1,0 +1,32 @@
+# SECS/GEM host simulator (HSMS PASSIVE). The equipment on the laptop connects in ACTIVE mode,
+# so nothing has to reach into the home network.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: host-sim
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: host-sim }
+  template:
+    metadata:
+      labels: { app: host-sim }
+    spec:
+      containers:
+        - name: host-sim
+          image: ghcr.io/lingard1234/aldex-host:latest
+          ports: [{ containerPort: 5000 }]
+          env:
+            - { name: MES_URL, value: "http://mes" }
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: host-sim
+spec:
+  type: LoadBalancer
+  selector: { app: host-sim }
+  ports: [{ port: 5000, targetPort: 5000 }]

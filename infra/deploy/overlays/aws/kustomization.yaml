@@ -1,0 +1,24 @@
+# EC2 + K3s, core profile (t4g.small). Secrets come from secrets.env (git-ignored).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+secretGenerator:
+  - name: aldex-db
+    namespace: aldex
+    envs: [secrets.db.env]
+  - name: aldex-notify
+    namespace: aldex
+    envs: [secrets.notify.env]
+  - name: aldex-mqtt
+    namespace: aldex
+    files: [passwd=mqtt-passwd]
+patches:
+  - target: { kind: Ingress }
+    patch: |
+      - op: add
+        path: /metadata/annotations
+        value:
+          traefik.ingress.kubernetes.io/router.entrypoints: websecure
+          traefik.ingress.kubernetes.io/router.tls: "true"
+          traefik.ingress.kubernetes.io/router.tls.certresolver: le

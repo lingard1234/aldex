@@ -1,0 +1,19 @@
+infra/kubeconfig.*
+infra/terraform/aws/.terraform/
+infra/terraform/aws/*.tfstate*
+infra/terraform/aws/terraform.tfvars
+infra/deploy/overlays/aws/secrets.*.env
+infra/deploy/overlays/aws/mqtt-passwd
+infra/deploy/overlays/aws-obs/secrets.*.env
+
+# build
+build/
+cmake-build-*/
+.idea/
+.vscode/
+*.user
+bin/
+obj/
+.DS_Store
+# blackbox dumps from local runs
+data/blackbox/

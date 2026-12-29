@@ -1,0 +1,11 @@
+# EC2 + K3s, core + observability (t4g.medium).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../aws
+components:
+  - ../../components/observability
+secretGenerator:
+  - name: aldex-grafana
+    namespace: aldex
+    envs: [secrets.grafana.env]

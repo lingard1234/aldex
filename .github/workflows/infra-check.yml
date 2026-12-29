@@ -1,0 +1,28 @@
+name: infra-check
+on:
+  pull_request:
+    paths: ["infra/**"]
+  push:
+    branches: [main]
+    paths: ["infra/**"]
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform -chdir=infra/terraform/aws fmt -check
+      - run: terraform -chdir=infra/terraform/aws init -backend=false
+      - run: terraform -chdir=infra/terraform/aws validate
+  manifests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        overlay: [local]
+    steps:
+      - uses: actions/checkout@v4
+      - name: kustomize build + schema check
+        run: |
+          kubectl kustomize infra/deploy/overlays/${{ matrix.overlay }} > rendered.yaml
+          curl -sL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar xz
+          ./kubeconform -strict -ignore-missing-schemas -summary rendered.yaml

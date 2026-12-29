@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+alert_email        = "you@example.com"
+allowed_cidr       = "203.0.113.7/32" # scripts/up.sh overwrites this with your current IP
+instance_type      = "t4g.small"      # t4g.medium when the observability profile is on
+use_spot           = false
+max_uptime_hours   = 4
+monthly_budget_usd = "5"

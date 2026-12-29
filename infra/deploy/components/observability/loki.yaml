@@ -1,0 +1,59 @@
+# Loki single binary, filesystem storage. Apps push logs directly
+# (MES: loki-logback-appender, PMC/CTC: JSON lines via the Notifier), so no log-agent DaemonSet.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: loki-conf
+data:
+  loki.yaml: |
+    auth_enabled: false
+    server: { http_listen_port: 3100 }
+    common:
+      path_prefix: /loki
+      replication_factor: 1
+      ring: { kvstore: { store: inmemory } }
+      storage: { filesystem: { chunks_directory: /loki/chunks, rules_directory: /loki/rules } }
+    schema_config:
+      configs:
+        - from: 2024-01-01
+          store: tsdb
+          object_store: filesystem
+          schema: v13
+          index: { prefix: index_, period: 24h }
+    limits_config: { retention_period: 168h }
+    compactor: { working_directory: /loki/compactor, retention_enabled: true, delete_request_store: filesystem }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loki
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: loki }
+  template:
+    metadata:
+      labels: { app: loki }
+    spec:
+      containers:
+        - name: loki
+          image: grafana/loki:3.3.2
+          args: ["-config.file=/etc/loki/loki.yaml"]
+          ports: [{ containerPort: 3100 }]
+          resources:
+            requests: { cpu: 20m, memory: 96Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: conf, mountPath: /etc/loki }
+            - { name: data, mountPath: /loki }
+      volumes:
+        - { name: conf, configMap: { name: loki-conf } }
+        - { name: data, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: loki
+spec:
+  selector: { app: loki }
+  ports: [{ port: 3100 }]

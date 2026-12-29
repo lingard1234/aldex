@@ -1,0 +1,45 @@
+# VictoriaMetrics single-node: Prometheus-compatible, far lighter than Prometheus.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vm-scrape
+data:
+  scrape.yml: |
+    global: { scrape_interval: 15s }
+    scrape_configs:
+      - job_name: mes
+        metrics_path: /actuator/prometheus
+        static_configs: [{ targets: ["mes:80"] }]
+      - job_name: host-sim
+        static_configs: [{ targets: ["host-sim:9100"] }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: victoria-metrics
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: victoria-metrics }
+  template:
+    metadata:
+      labels: { app: victoria-metrics }
+    spec:
+      containers:
+        - name: vm
+          image: victoriametrics/victoria-metrics:latest
+          args: ["-promscrape.config=/etc/vm/scrape.yml", "-retentionPeriod=14d", "-memory.allowedPercent=40"]
+          ports: [{ containerPort: 8428 }]
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 160Mi }
+          volumeMounts: [{ name: conf, mountPath: /etc/vm }]
+      volumes: [{ name: conf, configMap: { name: vm-scrape } }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: victoria-metrics
+spec:
+  selector: { app: victoria-metrics }
+  ports: [{ port: 8428 }]

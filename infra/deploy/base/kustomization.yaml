@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: aldex
+resources:
+  - namespace.yaml
+  - postgres/postgres.yaml
+  - mes/mes.yaml
+  - mqtt/mqtt.yaml
+  - host-sim/host-sim.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: aldex

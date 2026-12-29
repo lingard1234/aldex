@@ -1,0 +1,17 @@
+# Laptop (k3d). Cost: 0. Secrets here are dev-only values.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+components:
+  - ../../components/observability
+secretGenerator:
+  - name: aldex-db
+    namespace: aldex
+    literals: [username=aldex, password=aldex-dev]
+  - name: aldex-grafana
+    namespace: aldex
+    literals: [password=admin-dev]
+  - name: aldex-mqtt
+    namespace: aldex
+    files: [passwd=mqtt-passwd.dev]

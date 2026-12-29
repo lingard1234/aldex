@@ -1,0 +1,19 @@
+# Local cluster on the laptop: k3d cluster create --config deploy/cluster/k3d-local.yaml
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: aldex
+servers: 1
+agents: 0
+ports:
+  - port: 8080:80     # http://mes.localhost:8080, http://grafana.localhost:8080
+    nodeFilters: [loadbalancer]
+  - port: 1883:1883   # MQTT
+    nodeFilters: [loadbalancer]
+  - port: 5000:5000   # HSMS host simulator
+    nodeFilters: [loadbalancer]
+options:
+  k3s:
+    extraArgs:
+      - arg: --disable=metrics-server
+        nodeFilters: [server:*]

@@ -1,0 +1,54 @@
+#!/bin/bash
+# Runs once at first boot on the EC2 instance.
+set -euxo pipefail
+
+# 1) Swap: K3s + JVM on a 2 GB box needs headroom
+if [ ! -f /swapfile ]; then
+  fallocate -l 2G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+swapon -a || true
+
+# 2) K3s (single node). Traefik and the local-path storage class come built in.
+#    The public IP goes into the API server certificate so kubectl works from the laptop.
+TOKEN=$(curl -sX PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 60")
+PUBLIC_IP=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/public-ipv4)
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="${k3s_version}" sh -s - \
+  --write-kubeconfig-mode 644 \
+  --tls-san "$PUBLIC_IP" \
+  --disable metrics-server
+
+# 3) Cost guard: stop the instance after N hours of uptime, checked every 10 minutes
+cat > /usr/local/bin/aldex-autostop.sh <<'EOF'
+#!/bin/bash
+MAX_SEC=$(( ${max_uptime_hours} * 3600 ))
+UP_SEC=$(cut -d. -f1 /proc/uptime)
+if [ "$UP_SEC" -ge "$MAX_SEC" ]; then
+  logger "aldex-autostop: uptime $UP_SEC s >= $MAX_SEC s, shutting down"
+  /sbin/shutdown -h now
+fi
+EOF
+chmod +x /usr/local/bin/aldex-autostop.sh
+
+cat > /etc/systemd/system/aldex-autostop.service <<'EOF'
+[Unit]
+Description=ALDex cost guard
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/aldex-autostop.sh
+EOF
+
+cat > /etc/systemd/system/aldex-autostop.timer <<'EOF'
+[Unit]
+Description=Run ALDex cost guard every 10 minutes
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=10min
+[Install]
+WantedBy=timers.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now aldex-autostop.timer

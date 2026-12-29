@@ -1,0 +1,49 @@
+# Mosquitto: equipment publishes high-rate trace data (stand-in for SEMI Interface A).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mosquitto-conf
+data:
+  mosquitto.conf: |
+    listener 1883
+    allow_anonymous false
+    password_file /mosquitto/secret/passwd
+    persistence false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mqtt
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: mqtt }
+  template:
+    metadata:
+      labels: { app: mqtt }
+    spec:
+      containers:
+        - name: mosquitto
+          image: eclipse-mosquitto:2
+          ports: [{ containerPort: 1883 }]
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - { name: conf, mountPath: /mosquitto/config }
+            - { name: secret, mountPath: /mosquitto/secret }
+      volumes:
+        - name: conf
+          configMap: { name: mosquitto-conf }
+        - name: secret
+          secret: { secretName: aldex-mqtt }
+---
+# K3s ServiceLB (klipper) exposes this on the node IP. No AWS load balancer is created.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mqtt
+spec:
+  type: LoadBalancer
+  selector: { app: mqtt }
+  ports: [{ port: 1883, targetPort: 1883 }]

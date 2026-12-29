@@ -1,0 +1,3 @@
+# Generate a real line with:
+#   docker run --rm eclipse-mosquitto:2 sh -c "mosquitto_passwd -c -b /tmp/p equipment <password> && cat /tmp/p"
+# and paste it below, replacing this comment block.
