@@ -76,7 +76,7 @@ deploy/components/observability/   VictoriaMetrics, Loki, Grafana
 deploy/overlays/   local (k3d) · aws (core) · aws-obs (core + 관측)
 deploy/cluster/    k3d 설정, Traefik Let's Encrypt 설정
 scripts/           up · deploy · down · destroy · cost · local-up
-.github/workflows/ infra-check (terraform validate, kustomize + kubeconform), images (ARM64/AMD64 → GHCR)
+.github/workflows/ ci가 부르는 infra-check (terraform validate, kustomize + kubeconform), images (ARM64/AMD64 → GHCR)
 ```
 
 ## 5. 시연용 장애 시나리오

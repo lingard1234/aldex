@@ -7,8 +7,8 @@ namespace aldex::pmc {
 
 namespace {
 constexpr bool processing(PMState s) {
-  return s == PMState::Heat || s == PMState::Stab || s == PMState::Ald ||
-         s == PMState::Post || s == PMState::Pump;
+  return s == PMState::Heat || s == PMState::Stab || s == PMState::Ald || s == PMState::Post ||
+         s == PMState::Pump;
 }
 
 // IDLE and DISABLED can last for weeks; int milliseconds would overflow after 24 days.
@@ -85,8 +85,7 @@ Alarm PMStateMachine::onTickMs(int dtMs, const Context& ctx) {
   if (const Alarm a = checkHeater(ctx); a != Alarm::None) return a;
 
   switch (s_) {
-    case PMState::Idle:
-      return tickIdle(dtMs, ctx);
+    case PMState::Idle: return tickIdle(dtMs, ctx);
 
     case PMState::Heat:
       if (stateMs_ >= p_.heatMinMs && std::abs(ctx.heaterC - ctx.heaterSetC) < p_.heatBandC) {
@@ -129,15 +128,13 @@ Alarm PMStateMachine::onTickMs(int dtMs, const Context& ctx) {
       }
       return Alarm::None;
 
-    case PMState::Done:
-      return tickDone(ctx);
+    case PMState::Done: return tickDone(ctx);
 
     case PMState::Hold:
       if (!ctx.leakPresent) enter(PMState::Pump);
       return Alarm::None;
 
-    case PMState::Clean:
-      return tickClean(ctx);
+    case PMState::Clean: return tickClean(ctx);
 
     case PMState::LkHold:
       if (!ctx.leakPresent) {
@@ -150,12 +147,10 @@ Alarm PMStateMachine::onTickMs(int dtMs, const Context& ctx) {
       if (ctx.cyclesDone >= p_.seasonCycles) enter(PMState::Monitor);
       return Alarm::None;
 
-    case PMState::Monitor:
-      return tickMonitor(ctx);
+    case PMState::Monitor: return tickMonitor(ctx);
 
     case PMState::Disabled:
-    case PMState::MonWait:
-      return Alarm::None;  // left by command only
+    case PMState::MonWait: return Alarm::None;  // left by command only
   }
   return Alarm::None;
 }
@@ -246,9 +241,7 @@ Outputs PMStateMachine::outputs() const noexcept {
     case PMState::Idle:
     case PMState::Done:
     case PMState::Disabled:
-    case PMState::MonWait:
-      o.n2Sccm = kIdlePurge;
-      break;
+    case PMState::MonWait: o.n2Sccm = kIdlePurge; break;
     case PMState::Heat:
     case PMState::Stab:
     case PMState::Post:
@@ -263,9 +256,7 @@ Outputs PMStateMachine::outputs() const noexcept {
       o.runAldCycles = true;
       o.pressureAlarmMasked = true;
       break;
-    case PMState::Hold:
-      o.gateInhibit = true;
-      break;
+    case PMState::Hold: o.gateInhibit = true; break;
     case PMState::Clean: {
       const int pumpStart = p_.cleanVentMs + p_.cleanSwapMs;
       if (stateMs_ < pumpStart) {
@@ -276,8 +267,7 @@ Outputs PMStateMachine::outputs() const noexcept {
       break;
     }
     case PMState::Pump:
-    case PMState::LkHold:
-      break;  // gas off, TV full open
+    case PMState::LkHold: break;  // gas off, TV full open
   }
   return o;
 }

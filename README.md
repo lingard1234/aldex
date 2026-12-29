@@ -25,6 +25,8 @@ Soft PLC부터 PMC·CTC·MMI, SECS/GEM 호스트, MES, FDC까지 장비가 공�
 make test     # C++ 빌드 + GoogleTest
 make asan     # AddressSanitizer + UBSan
 make ctc      # C# 테스트 (dotnet 8 필요)
+make format   # 코드 스타일 맞추기 (clang-format 18)
+make lint     # clang-format, clang-tidy 검사 (CI와 같음)
 ```
 
 ## 현재 상태 (W1)

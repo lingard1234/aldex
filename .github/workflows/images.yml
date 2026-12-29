@@ -8,11 +8,25 @@ permissions:
   contents: read
   packages: write
 jobs:
+  # Dockerfile이 있는 서비스만 빌드한다. 하나도 없으면 build는 건너뛴다.
+  services:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.find.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        run: |
+          list=$(find services -mindepth 2 -maxdepth 2 -name Dockerfile -printf '%h\n' | xargs -r -n1 basename | sort | jq -Rnc '[inputs]')
+          echo "list=$list" | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: services
+    if: needs.services.outputs.list != '[]'
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [mes, host]
+        service: ${{ fromJSON(needs.services.outputs.list) }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3

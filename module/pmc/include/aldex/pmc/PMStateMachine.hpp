@@ -89,14 +89,14 @@ private:
 
   PmParams p_{};
   PMState s_ = PMState::Idle;
-  bool disablePending_ = false;       // go to DISABLED instead of IDLE after wafer out
-  bool requalRequired_ = false;       // PM started but not approved yet: ENABLE is blocked
-  bool heaterAlarmRaised_ = false;    // raise PM-TC-02 once per fault
-  bool unloadWaitRaised_ = false;     // raise WT-01 once per wafer
+  bool disablePending_ = false;     // go to DISABLED instead of IDLE after wafer out
+  bool requalRequired_ = false;     // PM started but not approved yet: ENABLE is blocked
+  bool heaterAlarmRaised_ = false;  // raise PM-TC-02 once per fault
+  bool unloadWaitRaised_ = false;   // raise WT-01 once per wafer
   WaferResult result_ = WaferResult::None;
   int waferCycles_ = 0;
-  int stateMs_ = 0;                   // time in current state
-  int overPressureMs_ = 0;            // IDLE: how long P has been above P_TM
+  int stateMs_ = 0;         // time in current state
+  int overPressureMs_ = 0;  // IDLE: how long P has been above P_TM
 };
 
 }  // namespace aldex::pmc
