@@ -59,7 +59,8 @@ struct IoMapResult {
 [[nodiscard]] IoMapResult loadIoMap(std::istream& csv,
                                     std::span<const std::string_view> requiredTags = {});
 
-// Engineering value to an INT16 register. Empty if the scaled value does not fit.
+// Engineering value to an INT16 register. Rounds to the nearest
+// integer first; empty if that does not fit.
 [[nodiscard]] std::optional<std::int16_t> toInt16(const IoTag& tag, double value);
 
 }  // namespace aldex::common
