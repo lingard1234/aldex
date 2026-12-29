@@ -1,3 +1,4 @@
+# 바뀐 폴더에 맞는 작업만 돌린다. 경로 규칙은 .github/scripts/changed-areas.sh 에 있다.
 name: ci
 on:
   push:
@@ -6,7 +7,34 @@ on:
 permissions:
   contents: read
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      cpp: ${{ steps.areas.outputs.cpp }}
+      csharp: ${{ steps.areas.outputs.csharp }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: areas
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # PR은 머지 커밋의 첫 부모(대상 브랜치)와, push는 직전 커밋과 비교한다.
+          if [ "$EVENT" = pull_request ]; then base=HEAD^1; else base=$BEFORE; fi
+          if git cat-file -e "$base^{commit}" 2>/dev/null; then
+            git diff --name-only --no-renames "$base" HEAD > "$RUNNER_TEMP/changed.txt"
+            cat "$RUNNER_TEMP/changed.txt"
+            .github/scripts/changed-areas.sh < "$RUNNER_TEMP/changed.txt" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "비교할 커밋이 없어 모두 실행"
+            printf 'cpp=true\ncsharp=true\n' | tee -a "$GITHUB_OUTPUT"
+          fi
+
   cpp:
+    needs: changes
+    if: needs.changes.outputs.cpp == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -22,7 +50,10 @@ jobs:
         run: cmake --build build -j
       - name: Test
         run: ctest --test-dir build --output-on-failure
-  ctc:
+
+  csharp:
+    needs: changes
+    if: needs.changes.outputs.csharp == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,3 +61,20 @@ jobs:
         with:
           dotnet-version: "8.0.x"
       - run: dotnet test ctc/Aldex.Ctc.Tests
+
+  # 브랜치 보호의 필수 검사로는 이것만 지정한다. 위 작업이 건너뛰어져도 항상 결과가 나온다.
+  ci-ok:
+    needs: [changes, cpp, csharp]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          CPP: ${{ needs.cpp.result }}
+          CSHARP: ${{ needs.csharp.result }}
+        run: |
+          echo "changes=$CHANGES cpp=$CPP csharp=$CSHARP"
+          [ "$CHANGES" = success ]
+          for r in "$CPP" "$CSHARP"; do
+            case "$r" in success | skipped) ;; *) exit 1 ;; esac
+          done
