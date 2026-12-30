@@ -15,9 +15,9 @@ description: CodeRabbit이 사용량 제한이나 크레딧 부족으로 PR을 �
 R=repos/lingard1234/aldex; PR=<번호>
 SHA=$(gh api $R/pulls/$PR --jq .head.sha)
 gh api $R/commits/$SHA/check-runs --jq '.check_runs[] | select(.name=="CodeRabbit") | [.status, .conclusion, .output.title] | @tsv'
-gh api "$R/issues/$PR/comments?per_page=100" --jq '.[] | select(.user.login=="coderabbitai[bot]") | [.updated_at, .body] | @tsv'
+gh api --paginate "$R/issues/$PR/comments?per_page=100" --jq '.[] | select(.user.login=="coderabbitai[bot]") | [.updated_at, .body] | @tsv'
 # 누가 언제 리뷰를 요청했는지. "reviews remaining?"은 요청이 아니라서 빠진다
-gh api "$R/issues/$PR/comments?per_page=100" --jq '.[] | select(.user.login!="coderabbitai[bot]") | select(.body | test("^\\s*@coderabbitai (full )?review\\b")) | [.created_at, .user.login] | @tsv'
+gh api --paginate "$R/issues/$PR/comments?per_page=100" --jq '.[] | select(.user.login!="coderabbitai[bot]") | select(.body | test("^\\s*@coderabbitai (full )?review\\b")) | [.created_at, .user.login] | @tsv'
 ```
 
 | 체크 제목이나 댓글 | 뜻 | 할 일 |
@@ -46,8 +46,8 @@ gh api "$R/issues/$PR/comments?per_page=100" --jq '.[] | select(.user.login!="co
 
    `리뷰 대기: 2027-01-29 18:31 UTC 이후 다시 요청 (크레딧 부족, 요청 0번)`
 
-2. 그 시각에 이 스킬을 다시 하도록 이 세션에 알림을 예약하고(`send_later`) 턴을 끝낸다. 잠들거나 반복 조회하며 기다리지 않는다. 예약 도구가 없으면 적어 둔 줄로 충분하다. 다음 실행이 이어서 한다.
-3. 24시간 넘게 기다려야 하면 언제 풀리는지와 그동안 자동 개발이 멈춘다는 것을 경수 님에게 한 번만 알린다.
+2. 24시간 넘게 기다려야 하면 언제 풀리는지와 그동안 자동 개발이 멈춘다는 것을 경수 님에게 한 번만 알린다.
+3. 그 시각에 이 스킬을 다시 하도록 이 세션에 알림을 예약하고(`send_later`) 턴을 끝낸다. 잠들거나 반복 조회하며 기다리지 않는다. 예약 도구가 없으면 적어 둔 줄로 충분하다. 다음 실행이 이어서 한다.
 
 ## 4. 다시 요청하기
 
