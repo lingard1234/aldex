@@ -63,11 +63,16 @@ HeaterParams readNominal(const YAML::Node& heater) {
   return p;
 }
 
-// PLT-01 [4]: chambers differ by at most 5 %.
-double readRatio(const YAML::Node& chamber, const std::string& key, const std::string& name) {
+// PLT-01 [4]: chambers differ by at most 5 %. The product is checked too: it can overflow or
+// round to zero although both factors are in range.
+void scale(double& value, const YAML::Node& chamber, const std::string& key,
+           const std::string& chamberName, const std::string& nominalName) {
+  const std::string name = chamberName + "." + key;
   const double ratio = readNumber(chamber, key, name);
   require(ratio >= 0.95 && ratio <= 1.05, name, "0.95 to 1.05");
-  return ratio;
+  value *= ratio;
+  require(std::isfinite(value) && value > 0.0, nominalName + " times " + name,
+          "a finite number above 0");
 }
 
 }  // namespace
@@ -84,9 +89,9 @@ std::array<HeaterParams, 3> loadHeaterParams(const std::filesystem::path& file) 
       const YAML::Node chamber = child(chambers, pm, name);
       HeaterParams& p = result.at(i);
       p = nominal;
-      p.powerW *= readRatio(chamber, "power", name + ".power");
-      p.heatCapacityJPerK *= readRatio(chamber, "heat_capacity", name + ".heat_capacity");
-      p.resistanceKPerW *= readRatio(chamber, "resistance", name + ".resistance");
+      scale(p.powerW, chamber, "power", name, "heater.power_w");
+      scale(p.heatCapacityJPerK, chamber, "heat_capacity", name, "heater.heat_capacity_j_per_k");
+      scale(p.resistanceKPerW, chamber, "resistance", name, "heater.resistance_k_per_w");
     }
     return result;
   } catch (const std::exception& e) {

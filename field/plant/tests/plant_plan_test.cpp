@@ -218,6 +218,9 @@ TEST(PLT01, UnusableParameterFileIsRejectedByName) {
             std::string::npos);
   EXPECT_NE(loadErrorAfter("max_c: 600", "max_c: 20").find("max_c"), std::string::npos);
   EXPECT_NE(loadErrorAfter("PM3", "PM4").find("PM3"), std::string::npos);
+  // In range on its own, but the chamber ratio pushes it past the largest double.
+  EXPECT_NE(loadErrorAfter("power_w: 2000", "power_w: 1.79e308").find("power_w"),
+            std::string::npos);
 }
 
 // PLT-02 pressure, flow, valves
