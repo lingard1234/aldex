@@ -1,0 +1,17 @@
+# 플랜트 모델 파라미터 v1. 값의 출처는 field/README.md에 있다.
+# 키가 빠졌거나 값이 잘못되면 읽지 않는다.
+heater:
+  power_w: 2000
+  heat_capacity_j_per_k: 600
+  resistance_k_per_w: 0.2
+  ambient_c: 25
+  dead_time_ms: 2000
+  noise_sigma_c: 0.1
+  drift_c_per_hour: 0.1
+  min_c: 0 # 이 범위를 벗어나면 적분이 발산한 것으로 본다
+  max_c: 600
+# 챔버마다 heater 값에 곱하는 비율. 0.95~1.05만 허용한다.
+chambers:
+  PM1: { power: 1.00, heat_capacity: 1.00, resistance: 1.00 }
+  PM2: { power: 0.97, heat_capacity: 1.04, resistance: 1.02 }
+  PM3: { power: 1.03, heat_capacity: 0.96, resistance: 0.99 }
