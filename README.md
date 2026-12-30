@@ -106,7 +106,7 @@ ALDex는 이를 위해 제어 시스템을 계층적으로 분리합니다.
 
 | 구분 | 기술 |
 | --- | --- |
-| CI | GitHub Actions (바뀐 폴더에 맞는 검사만 실행) |
+| CI | GitHub Actions |
 | C++ 테스트 | GoogleTest · ASan · UBSan |
 | C# 테스트 | xUnit |
 | 정적 검사와 스타일 | clang-tidy · clang-format · dotnet format |
