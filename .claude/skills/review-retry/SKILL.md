@@ -16,6 +16,8 @@ R=repos/lingard1234/aldex; PR=<번호>
 SHA=$(gh api $R/pulls/$PR --jq .head.sha)
 gh api $R/commits/$SHA/check-runs --jq '.check_runs[] | select(.name=="CodeRabbit") | [.status, .conclusion, .output.title] | @tsv'
 gh api "$R/issues/$PR/comments?per_page=100" --jq '.[] | select(.user.login=="coderabbitai[bot]") | [.updated_at, .body] | @tsv'
+# 누가 언제 리뷰를 요청했는지. "reviews remaining?"은 요청이 아니라서 빠진다
+gh api "$R/issues/$PR/comments?per_page=100" --jq '.[] | select(.body | test("@coderabbitai (full )?review\\b")) | [.created_at, .user.login] | @tsv'
 ```
 
 | 체크 제목이나 댓글 | 뜻 | 할 일 |
@@ -49,8 +51,8 @@ gh api "$R/issues/$PR/comments?per_page=100" --jq '.[] | select(.user.login=="co
 
 ## 4. 다시 요청하기
 
-1. 적힌 시각이 지났는지 본다. 안 지났으면 아무것도 하지 않는다.
-2. 1번을 다시 한다. PR이 닫혔거나, 이미 리뷰했거나, 리뷰하는 중이거나, 적힌 시각 뒤에 누가 이미 요청했으면 새로 요청하지 않는다.
+1. 본문에 "리뷰 중단"이 있으면 1번으로 상태만 본다. 그 뒤 리뷰가 왔으면 5항으로 가고, 아니면 요청하지 않고 끝낸다. "리뷰 대기"의 시각이 안 지났어도 아무것도 하지 않고 끝낸다.
+2. 1번을 다시 한다. PR이 닫혔거나, 이미 리뷰했거나, 리뷰하는 중이거나, 적힌 시각 뒤에 누가 이미 요청했거나, 본문의 "요청"이 5번이면 새로 요청하지 않는다.
 3. `@coderabbitai review`를 한 번 남기고, 본문의 "요청" 횟수를 하나 올린다.
-4. 10분쯤 뒤 1번으로 확인한다. 또 제한이면 2번부터 다시 한다. 시각을 모르는 채 1시간씩 기다리는 것은 2시간, 4시간으로 늘린다. 다섯 번 요청해도 안 되면 멈추고 알린다.
-5. 리뷰가 오면 본문의 "리뷰 대기" 줄을 지우고, 지적 처리와 병합을 이어서 한다. `/next-feature`가 만든 PR이면 그 스킬의 5번과 6번이다. 다른 PR은 지적까지만 처리하고 병합하지 않는다.
+4. 10분쯤 뒤 1번으로 확인한다. 또 제한이면 2번부터 다시 한다. 시각을 모르는 채 1시간씩 기다리는 것은 2시간, 4시간으로 늘린다. 다섯 번 요청해도 안 되면 본문의 줄을 `리뷰 중단: 요청 5번 실패, 확인 필요`로 바꾸고 한 번 알린 뒤 멈춘다.
+5. 리뷰가 오면 본문의 "리뷰 대기"나 "리뷰 중단" 줄을 지우고, 지적 처리와 병합을 이어서 한다. `/next-feature`가 만든 PR이면 그 스킬의 5번과 6번이다. 다른 PR은 지적까지만 처리하고 병합하지 않는다.
