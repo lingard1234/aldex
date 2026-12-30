@@ -2,7 +2,7 @@ add_library(aldex_plant plant/src/HeaterModel.cpp)
 target_include_directories(aldex_plant PUBLIC plant/include)
 target_link_libraries(aldex_plant PRIVATE yaml-cpp::yaml-cpp aldex_warnings)
 
-add_library(aldex_plc plc/src/SoftPlc.cpp)
+add_library(aldex_plc plc/src/SoftPlc.cpp plc/src/ScanStats.cpp)
 target_include_directories(aldex_plc PUBLIC plc/include)
 target_link_libraries(aldex_plc PUBLIC aldex_common aldex_plant PRIVATE aldex_warnings)
 
@@ -12,3 +12,10 @@ target_link_libraries(field_tests PRIVATE aldex_plant aldex_testing aldex_warnin
 target_compile_definitions(field_tests PRIVATE
   ALDEX_PM_PARAMS_YAML="${CMAKE_CURRENT_SOURCE_DIR}/plant/pm_v1.yaml")
 gtest_discover_tests(field_tests)
+
+# The scan statistics test (PLC-01) needs the PLC library.
+target_link_libraries(field_tests PRIVATE aldex_plc)
+
+# E16. Run with `make exp E=E16`: CI machines are shared, so their timing says nothing.
+add_executable(aldex_scan_bench plc/bench/scan_bench.cpp)
+target_link_libraries(aldex_scan_bench PRIVATE aldex_plc aldex_warnings)

@@ -7,9 +7,12 @@ target_link_libraries(aldex_module_app PUBLIC aldex_pmc aldex_plc aldex_ipc PRIV
 add_executable(aldex_module src/main.cpp)
 target_link_libraries(aldex_module PRIVATE aldex_module_app aldex_warnings)
 
-add_executable(module_app_tests tests/module_app_test.cpp tests/config_test.cpp)
-target_link_libraries(module_app_tests PRIVATE aldex_module_app aldex_warnings GTest::gtest_main)
+add_executable(module_app_tests tests/module_app_test.cpp tests/config_test.cpp
+  tests/fault_response_plan_test.cpp tests/timing_profile_test.cpp)
+target_link_libraries(module_app_tests PRIVATE aldex_module_app aldex_testing
+  aldex_warnings yaml-cpp::yaml-cpp GTest::gtest_main)
 target_compile_definitions(module_app_tests PRIVATE
   ALDEX_IO_MAP_CSV="${PROJECT_SOURCE_DIR}/common/io_map.csv"
-  ALDEX_CONFIG_YML="${PROJECT_SOURCE_DIR}/config/aldex.yml")
+  ALDEX_CONFIG_YML="${PROJECT_SOURCE_DIR}/config/aldex.yml"
+  ALDEX_TIMING_PROFILE_YAML="${PROJECT_SOURCE_DIR}/config/timing-profile.yaml")
 gtest_discover_tests(module_app_tests)
