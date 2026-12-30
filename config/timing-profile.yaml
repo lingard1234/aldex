@@ -1,0 +1,46 @@
+# 제어 주기와 물리 응답 시간의 기준. 값을 고른 이유는 docs/timing-model.md에 있다.
+# source: DATASHEET(제조사 자료), REFERENCE(논문이나 공개 문서), DERIVED(계산), ASSUMPTION(가정이나 설계 목표)
+# DATASHEET와 REFERENCE에는 직접 확인한 원문 주소(url)를 적는다.
+# 지금은 테스트가 코드의 주기와 같은지 확인하는 데만 쓴다. 밸브는 PLT-02, 레시피는 PMC-01이 읽는다.
+cycles:
+  plant_step: { ms: 0.1, source: ASSUMPTION }
+  plc_scan: { ms: 1, source: ASSUMPTION }
+  pmc_tick: { ms: 10, source: ASSUMPTION }
+  state_publish: { ms: 100, source: ASSUMPTION }
+  temperature_loop: { ms: 100, source: ASSUMPTION }
+  pressure_loop: { ms: 10, source: ASSUMPTION }
+  servo_loop: { ms: 1, source: ASSUMPTION }
+valves:
+  # 명세서 PLT-02의 값. 제품 자료가 아니다.
+  default: { open_ms: 3, close_ms: 4, spread_ms: 0.5, source: ASSUMPTION }
+  swagelok_ald7a:
+    response_ms: 5
+    source: DATASHEET
+    url: https://www.swagelok.com/downloads/webcatalogs/en/ms-06-125.pdf
+  kitz_sct_tdf:
+    response_ms: 18
+    spread_ms: 2
+    source: DATASHEET
+    url: https://pr.mono.ipros.com/en/kitz-sct/product/detail/2000579270
+  # 가스 밸브를 움직이는 파일럿 밸브다. 6 ms는 상한이고 가스 밸브의 시간은 들어 있지 않다.
+  tlx_pilot:
+    response_max_ms: 6
+    source: DATASHEET
+    url: https://static.tlxtech.com/files/Atomic-Layer-Deposition-Pilot-Valve-Data-Sheet.pdf
+recipes:
+  fast_simulation:
+    tma_ms: 50
+    purge1_ms: 600
+    h2o_ms: 50
+    purge2_ms: 1000
+    cycles: 40
+    source: ASSUMPTION
+  # MIT.nano ALD-Plasma-Arradiance-XTDP의 Al2O3 열 ALD, 250 ℃. 사이클 수는 비교하려고 맞춘 값이다.
+  reference_ald:
+    tma_ms: 60
+    purge1_ms: 45000
+    h2o_ms: 30
+    purge2_ms: 45000
+    cycles: 40
+    source: REFERENCE
+    url: https://web.mit.edu/mitnano-sops/www/sops/ald-plasma-arradiance-xtdp-sop.pdf
