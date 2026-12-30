@@ -16,7 +16,10 @@ permissions:
 
 jobs:
   create-branch:
-    if: contains(github.event.issue.body, '브랜치 설명')
+    # 공개 저장소에서는 누구나 이슈를 만들 수 있으므로 저장소 권한이 있는 사람의 이슈에만 만든다
+    if: >-
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association)
+      && contains(github.event.issue.body, '브랜치 설명')
     runs-on: ubuntu-latest
     env:
       BASE_BRANCH: dev
