@@ -1,7 +1,7 @@
 # CI는 18 버전을 쓴다: make lint CLANG_FORMAT=clang-format-18 CLANG_TIDY=clang-tidy-18
 CLANG_FORMAT ?= clang-format
 CLANG_TIDY ?= clang-tidy
-.PHONY: build test asan clean ctc mmi demo format lint
+.PHONY: build test asan clean ctc mmi demo format lint exp
 build:
 	cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build -j
 test: build
@@ -31,5 +31,11 @@ demo: build
 	trap 'kill $$module $$ctc 2>/dev/null' EXIT; trap 'exit 130' INT TERM; \
 	sleep 1; kill -0 $$module && kill -0 $$ctc || { echo "Module이나 CTC가 시작하지 못했습니다" >&2; exit 1; }; \
 	dotnet mmi/Aldex.Mmi/bin/Debug/net8.0/Aldex.Mmi.dll
+# 실험. 지금은 E16(1 ms 스캔 주기 실측)만 있다: make exp E=E16 SEC=60
+SEC ?= 60
+exp:
+	@test "$(E)" = E16 || { echo "사용법: make exp E=E16 [SEC=60]" >&2; exit 1; }
+	cmake -S . -B build-exp -DCMAKE_BUILD_TYPE=Release && cmake --build build-exp -j --target aldex_scan_bench
+	build-exp/field/aldex_scan_bench common/io_map.csv $(SEC)
 clean:
-	rm -rf build build-asan build-lint
+	rm -rf build build-asan build-lint build-exp
