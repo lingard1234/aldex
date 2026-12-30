@@ -13,7 +13,7 @@ ID로 코드 위치와 시기를 찾는 표다. 내용과 상태는 노션 [기�
 | `common/`, `module/pmc/` (TagService) | W2 | PIF-01 IO 맵 로더, PIF-02 드라이버 인터페이스와 SimDriver |
 | `common/`, `module/pmc/` (TagService) | W3, W4 | PIF-03 블록 폴링·IO 캐시, PIF-04 명령 핸드셰이크, PIF-05 하트비트·재연결 |
 | `common/` | W9, W10 | PIF-06 MC 3E, PIF-07 Modbus RTU(P1), PIF-08 ADS(P2, 보류) |
-| `common/`, `field/plc/` | W3, W4 | BBX-01 블랙박스 덤프, BBX-02 first-out 원인 후보, IPC-01 공유 메모리와 소켓 |
+| `common/`, `field/plc/` | W3, W4 | BBX-01 블랙박스 덤프, BBX-02 first-out 원인 후보, BBX-04 원인 보고서, IPC-01 공유 메모리와 소켓 |
 | 리플레이 도구 | W8 | BBX-03 장애 로그 리플레이(P1) |
 | `module/pmc/` | W1~W4 | PMC-01 레시피 변환, PMC-02 스텝 시퀀서. FdcMonitor, AlarmManager, MaintenanceManager는 PMC 명세서 4, 6, 7장 |
 | `module/pmc/` | W10, W11 | PMC-03 온도 제어·자동 튜닝, PMC-04 압력·유량 제어, PMC-05 밸브 지연 보정(P1) |

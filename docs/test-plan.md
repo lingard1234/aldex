@@ -19,10 +19,12 @@
 | W2 | 물리 모델, 시간 모드, 고장 주입 (PLT-01, 02, 04~06) | [`plant_plan_test.cpp`](../field/plant/tests/plant_plan_test.cpp) | 18 |
 | W2 | 레시피 변환과 실행 (PMC-01) | [`recipe_plan_test.cpp`](../module/pmc/tests/recipe_plan_test.cpp) | 9 |
 | W2~W4 | PC와 PLC 통신 (PIF-01~05) | [`plc_interface_plan_test.cpp`](../module/pmc/tests/plc_interface_plan_test.cpp) | 27 |
-| W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 34 |
+| W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 42 (4 구현) |
 | W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp) | 22 |
+| W3~W4 | 장애 반응 시간 (E17) | [`fault_response_plan_test.cpp`](../module/app/tests/fault_response_plan_test.cpp) | 5 |
 | W5 | 로봇, 로드락 (TMC-02, 03) | [`tmc_plan_test.cpp`](../module/tmc/tests/tmc_plan_test.cpp) | 7 |
 | W5 | 잡, 스케줄러, 알람 집계 (JOB-01, 02, SCH-01, 02, ALM-01, 03, SYS-02) | [`ctc/Aldex.Ctc.Tests/`](../ctc/Aldex.Ctc.Tests) | 22 |
+| W2 | 주기와 출처 표시 (타이밍 모델) | [`timing_profile_test.cpp`](../module/app/tests/timing_profile_test.cpp) | 2 (구현) |
 | W2~W8 | 장비 전체 시나리오 (TC-01~14) | [`acceptance_test.cpp`](../module/pmc/tests/acceptance_test.cpp) | 14 |
 
 ## W6 이후: 시작할 때 등록할 테스트
@@ -41,6 +43,54 @@
 | W12 | 스케줄러 S2, S3 (SCH-03, 04, 06) | Q-time 임박 순서, 로드락 한 개가 고장 나도 계속, 빠른 모드와 전체 모드의 WPH 차이 3% 이내 |
 | W13~W14 | 두께 모델, R2R, FDC 확장 (R2R-01, RCP-02, FDC-02, 03) | 보정폭 ±5% 제한, 이상치 제외, 정상 데이터 오탐율 |
 | W15~W16 | 권한, 레시피 버전, 스풀 (SYS-01, RCP-01, GEM-07) | 5회 실패 때 잠금, 실행 중 레시피 수정 거절, 100번 끊어도 유실 0 |
+
+## 제어 성능과 장애 검증
+
+README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. 같은 주차에서는 여기에 나온 기능을 먼저 만듭니다. 값은 모두 시뮬레이션 모델 기준이고, 실제 시계로 재는 것은 E6과 E16뿐입니다. 결과에는 평균만 쓰지 않고 P95, P99, 최댓값을 함께 적습니다. 주기와 응답 시간의 근거는 [타이밍 모델](timing-model.md)에 있습니다.
+
+| 검증 목표 | 재는 값 | 실험 | 필요한 기능 |
+| --- | --- | --- | --- |
+| 1 ms 주기 | 실행 시간 평균과 최대, 지터, 오버런, Deadline Miss | [E16](experiments/E16.md) (측정 도구 있음) | PLC-01, 실제 프로그램 측정은 PLT-04 |
+| 밸브 응답, 펄스와 퍼지 시간 | 명령부터 개폐까지, 시간 오차 P50, P95, P99 | E6 | PLT-02, PLC-04, PMC-05 |
+| 온도 정확도 | 오버슈트, 정착 시간, 정상 상태 RMS, On/Off, PID, Cascade 비교 | E8 | PLT-01, PLC-05, PMC-03 |
+| 압력, 유량 정확도 | 펄스 중 최대 편차, 정착 시간 | E9, E10 | PLT-02, PLC-05, PMC-04 |
+| 로봇 | 위치 오차, 이동 시간 | E11 | PLT-03, TMC-01 |
+| 장애 반응 | 감지 시간, 안전 상태 도달 시간 | E17 | 아래 표 |
+| 원인 파악 | 원인 적중률, 원인을 찾는 데 걸린 시간, 리플레이 재현율 | E18 | 아래 설명 |
+| 부하 | PM 1대와 3대에서 지터, CPU, 큐 깊이, 유실, 명령 지연 | E19 | PM 3대(W5), IPC-01, BBX-01 |
+
+### E17: 장애가 났을 때 안전 상태까지 걸리는 시간
+
+고장을 넣은 시각부터 감지(알람 또는 거절)까지, 그리고 안전 상태까지를 시뮬레이션 시간으로 잽니다. 기능이 생길 때 그 기능의 테스트와 함께 켭니다.
+
+| 장애 | 기대 반응 | 시간 기준 | 근거 | 필요한 기능 |
+| --- | --- | --- | --- | --- |
+| 온도 센서 값이 450 ℃를 넘게 튀거나 단선 | 히터 출력 OFF | 다음 스캔(1 ms) | PLC-03 | PLT-06, PLC-03 |
+| ALD 밸브가 열리지 않음 | FDC-MP-01, ALD 밸브 닫힘, POST | 두 번째 빠진 펄스 | PMC 명세 4.3, TC-03 | PLT-06, FdcMonitor |
+| 공정 뒤 압력이 내려가지 않음 | PM-PD-01, HOLD, 게이트 차단 | 20초 | PMC 명세 2.1, TC-04 | PLT-02, AlarmManager |
+| 대기 중 압력이 TM보다 높음 | PM-GI-01, DISABLED | 15초 | PMC 명세 2.1, TC-05 | PLT-02, AlarmManager |
+| 순서가 틀린 명령 | 사유와 함께 거절, 상태와 출력 그대로 | 그 명령의 응답 | PMC 명세 2.3 | PLC-04 |
+| CTC와 Module 사이 끊김 | CTC는 모듈을 Offline으로 표시하고 재연결 | 하트비트 1초, 3회 | SYS-02 | SYS-02 (`AlarmPlanTests.cs`) |
+
+### E18: 로그가 원인을 맞히는지
+
+알람이 나면 블랙박스 덤프에서 원인 보고서를 만듭니다(BBX-04). 가장 먼저 벗어난 신호, 알람, 인터락, 안전 출력을 시각 순서로 늘어놓고, 그때 실행 중이던 명령 ID를 붙입니다. 규칙만 쓰고, 벗어난 신호가 없으면 원인을 모른다고 적습니다.
+
+고장 주입기(PLT-06)가 남긴 정답과 비교해 종류마다 잽니다.
+
+| 재는 값 | 정의 |
+| --- | --- |
+| 원인 적중률 | 1순위가 정답인 비율, 상위 3개 안에 정답이 있는 비율 |
+| 모름 비율 | 원인을 찾지 못했다고 답한 비율 |
+| 감지 시간 | 고장 주입부터 첫 이탈 신호까지, 알람까지 |
+| 보고서 생성 시간 | 알람부터 보고서까지 |
+
+기준선은 "가장 먼저 울린 알람을 원인으로 보는 방법"입니다. 시각 순서가 앞선다고 반드시 원인은 아니므로, 틀린 경우를 고장 종류별로 함께 적습니다.
+
+명세서에 없어서 테스트를 만들지 않은 것:
+
+- CTC가 끊겼을 때 Module이 공정을 계속할지 멈출지.
+- 450 ℃보다 낮은 범위에서 센서 값이 갑자기 튀거나, +5 ℃처럼 어긋나거나, 한 값에 멈췄을 때의 감지 기준.
 
 ## 명세서끼리 어긋난 값
 
