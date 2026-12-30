@@ -68,12 +68,12 @@ description: 지시 없이 다음 기능을 스스로 골라 개발할 때. 예�
 
 - 마지막 커밋의 `ci-ok`가 성공이다.
 - CodeRabbit이 마지막 변경까지 실제로 리뷰했다. push해도 자동으로 다시 리뷰하지 않으므로(`.coderabbit.yaml`), 지적을 모두 고쳐 push한 뒤 `@coderabbitai review` 댓글을 한 번 남긴다. 체크가 `skipped`나 성공인 것만으로는 알 수 없으니 리뷰나 요약 댓글에 적힌 커밋을 본다. 그 뒤에 `dev`를 충돌 없이 합치기만 한 커밋과, 지적의 제안대로 문서나 주석의 문구만 고친 커밋은 다시 리뷰받지 않아도 된다.
-- 해결되지 않은 리뷰 스레드가 없고, 리뷰 본문에만 적힌 지적(Additional comments, Minor comments 등)도 처리했다. 이 지적은 스레드 목록에 나오지 않으니 아래 명령으로 본문을 끝까지 읽는다.
+- 해결되지 않은 리뷰 스레드가 없고, 리뷰 본문에만 적힌 지적(Additional comments, Minor comments 등)도 처리했다. 이 지적은 스레드 목록에 나오지 않으니 아래 명령으로 본문을 끝까지 읽는다. 명령이 실패하면 병합하지 않는다.
 - "이어서 할 일"에 남은 칸이 없고, PR 본문 어디에도 "답변 대기", "리뷰 대기", "리뷰 중단"이 없다.
 - `dev`와 충돌하지 않는다. PR을 만든 뒤 `dev`가 바뀌었으면 `dev`를 브랜치에 병합하고 CI를 다시 통과시킨다.
 
 ```bash
-gh api --paginate "repos/lingard1234/aldex/pulls/<번호>/reviews?per_page=100" --jq '.[] | select(.user.login=="coderabbitai[bot]") | .body' | sed 's/<[^>]*>//g'
+gh api --paginate "repos/lingard1234/aldex/pulls/<번호>/reviews?per_page=100" --jq '.[] | select(.user.login=="coderabbitai[bot]") | .body'
 ```
 
 병합은 확인한 커밋을 지정해서 한다. 그 사이 PR에 새 커밋이 올라오면 거부된다. `dev`가 그 사이 바뀐 것은 막아 주지 않으므로, 병합 바로 앞에서 `dev`의 커밋이 CI를 통과시킬 때 합친 것과 같은지 확인하고, 다르면 `dev`를 다시 합쳐 CI부터 다시 한다.
