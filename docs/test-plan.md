@@ -21,15 +21,15 @@
 | W2~W4 | PC와 PLC 통신 (PIF-01~05) | [`plc_interface_plan_test.cpp`](../module/pmc/tests/plc_interface_plan_test.cpp) | 27 |
 | W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 42 (4 구현) |
 | W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp) | 22 |
-| W3~W4 | 장애 반응 시간 (E17) | [`fault_response_plan_test.cpp`](../module/app/tests/fault_response_plan_test.cpp) | 5 |
+| W3~W5 | 장애 반응 시간 (E17) | [`fault_response_plan_test.cpp`](../module/app/tests/fault_response_plan_test.cpp) | 6 |
 | W5 | 로봇, 로드락 (TMC-02, 03) | [`tmc_plan_test.cpp`](../module/tmc/tests/tmc_plan_test.cpp) | 7 |
 | W5 | 잡, 스케줄러, 알람 집계 (JOB-01, 02, SCH-01, 02, ALM-01, 03, SYS-02) | [`ctc/Aldex.Ctc.Tests/`](../ctc/Aldex.Ctc.Tests) | 22 |
 | W2 | 주기와 출처 표시 (타이밍 모델) | [`timing_profile_test.cpp`](../module/app/tests/timing_profile_test.cpp) | 2 (구현) |
 | W2~W8 | 장비 전체 시나리오 (TC-01~14) | [`acceptance_test.cpp`](../module/pmc/tests/acceptance_test.cpp) | 14 |
 
-## W6 이후: 시작할 때 등록할 테스트
+## 시작할 때 등록할 테스트
 
-화면과 서비스는 프로젝트가 아직 없어 항목만 적습니다.
+아직 코드에 등록하지 않아 항목만 적습니다.
 
 | 주차 | 대상 | 확인할 것 |
 | --- | --- | --- |
@@ -38,7 +38,8 @@
 | W7 | MES (MES-01, 02) | 같은 이벤트를 두 번 받아도 한 번만 저장, 순서가 뒤바뀐 이벤트 정렬, HCACK 거절 처리 |
 | W8 | 리플레이 (BBX-03) | 덤프를 다시 넣으면 같은 알람 (TC-14) |
 | W9 | MC 3E, Modbus TCP (PIF-06, PLC-06) | 프레임 바이트가 규격과 같음, 드라이버를 바꿔도 인수 시험 통과 (PIF-T4), 잘못된 요청에 예외 코드 |
-| W10 | PID, 자동 튜닝 (PLC-05, PMC-03, 04) | 안티와인드업, 자동·수동 전환 때 출력 튐 없음, 센서 단선 때 출력 0 |
+| W3 (제안) | 히터 PID (PLC-05) | 단순 P 제어를 기준선으로 먼저 측정(E8), 안티와인드업, 자동·수동 전환 때 출력 튐 없음, 센서 단선 때 출력 0 |
+| W10 | 자동 튜닝, 압력 제어 (PMC-03, 04) | 튜닝 중 온도 상한에 가까워지면 중단, 압력 구간별 게인 |
 | W11 | 로봇 모션, 밸브 보정 (TMC-01, PMC-05) | 저크 한계 준수, 추종 오차 1 mm 초과 때 정지, 보정 뒤 펄스 폭 오차 감소 |
 | W12 | 스케줄러 S2, S3 (SCH-03, 04, 06) | Q-time 임박 순서, 로드락 한 개가 고장 나도 계속, 빠른 모드와 전체 모드의 WPH 차이 3% 이내 |
 | W13~W14 | 두께 모델, R2R, FDC 확장 (R2R-01, RCP-02, FDC-02, 03) | 보정폭 ±5% 제한, 이상치 제외, 정상 데이터 오탐율 |
@@ -87,9 +88,13 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 
 기준선은 "가장 먼저 울린 알람을 원인으로 보는 방법"입니다. 시각 순서가 앞선다고 반드시 원인은 아니므로, 틀린 경우를 고장 종류별로 함께 적습니다.
 
+명세서에 없어서 제안으로 정한 것(경수 님 확인 전이라 바뀔 수 있음):
+
+- CTC가 끊기면 Module은 현재 웨이퍼를 끝까지 처리하고, 다시 연결될 때까지 새 공정을 시작하지 않습니다. PMC와 PLC의 인터락은 계속 동작합니다.
+- 히터 PID(PLC-05)를 로드맵의 W10에서 W3으로 당깁니다. 자동 튜닝(PMC-03)은 W10 그대로입니다.
+
 명세서에 없어서 테스트를 만들지 않은 것:
 
-- CTC가 끊겼을 때 Module이 공정을 계속할지 멈출지.
 - 450 ℃보다 낮은 범위에서 센서 값이 갑자기 튀거나, +5 ℃처럼 어긋나거나, 한 값에 멈췄을 때의 감지 기준.
 
 ## 명세서끼리 어긋난 값

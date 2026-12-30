@@ -18,3 +18,6 @@ TEST(E17, PressureAboveTmDisablesAnIdlePmAfterFifteenSeconds) {
 TEST(E17, OutOfOrderCommandChangesNoOutput) {
   ALDEX_PLANNED("W4", "PMC 2.3: refused with its reason, state and PLC outputs unchanged");
 }
+TEST(E17, LostCtcFinishesTheWaferAndStartsNoNewOne) {
+  ALDEX_PLANNED("W5", "proposed, not in the spec: no RUN is accepted until the CTC is back");
+}

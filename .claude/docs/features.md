@@ -9,7 +9,8 @@ ID로 코드 위치와 시기를 찾는 표다. 내용과 상태는 노션 [기�
 | --- | --- | --- |
 | `field/plant/` | W2 | PLT-01 열 모델, PLT-02 압력·유량·밸브 모델, PLT-03 로봇·로드락 모델, PLT-04 시간 모드, PLT-05 노이즈·드리프트(P1), PLT-06 고장 주입 |
 | `field/plc/` | W3 | PLC-01 1 ms 스캔, PLC-02 펑션 블록, PLC-03 하드 인터락, PLC-04 ALD 펄스 스텝 테이블, PLC-07 워치독(P1), PLC-ST-01 ST 스타일 함수 블록 |
-| `field/plc/` | W9, W10 | PLC-06 Modbus TCP 서버, PLC-05 PID |
+| `field/plc/` | W3 (제안) | PLC-05 PID. 단순 P 제어를 기준선으로 먼저 잰다 |
+| `field/plc/` | W9 | PLC-06 Modbus TCP 서버 |
 | `common/`, `module/pmc/` (TagService) | W2 | PIF-01 IO 맵 로더, PIF-02 드라이버 인터페이스와 SimDriver |
 | `common/`, `module/pmc/` (TagService) | W3, W4 | PIF-03 블록 폴링·IO 캐시, PIF-04 명령 핸드셰이크, PIF-05 하트비트·재연결 |
 | `common/` | W9, W10 | PIF-06 MC 3E, PIF-07 Modbus RTU(P1), PIF-08 ADS(P2, 보류) |
