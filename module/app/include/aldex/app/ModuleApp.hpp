@@ -15,6 +15,8 @@ namespace aldex::app {
 class ModuleApp {
 public:
   static constexpr int kTickMs = 10;
+  static constexpr int kScansPerTick = 10;  // 1 ms scan
+  static constexpr int kStepsPerScan = 10;  // 0.1 ms plant step
 
   // Throws std::invalid_argument if the map lacks a needed tag or cannot hold the setpoint. map
   // must outlive the app.

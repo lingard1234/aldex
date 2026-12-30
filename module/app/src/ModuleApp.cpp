@@ -9,9 +9,6 @@
 namespace aldex::app {
 namespace {
 
-constexpr int kScansPerTick = 10;  // 1 ms scan
-constexpr int kStepsPerScan = 10;  // 0.1 ms plant step
-
 // Names from the PMC spec, section 1.2.
 constexpr std::array<std::pair<std::string_view, pmc::Cmd>, 7> kCommands{{
     {"RUN", pmc::Cmd::Run},

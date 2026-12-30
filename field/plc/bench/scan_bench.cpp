@@ -69,8 +69,13 @@ void printRow(const std::string& name, const ScanSummary& s) {
 
 int run(int argc, char** argv) {
   if (argc != 3) throw std::runtime_error("usage: aldex_scan_bench <io_map.csv> <seconds>");
-  const int seconds = std::stoi(argv[2]);
-  if (seconds < 1 || seconds > kMaxSeconds) throw std::runtime_error("seconds must be 1 to 3600");
+  const std::string arg = argv[2];
+  std::size_t parsed = 0;
+  const int seconds = std::stoi(arg, &parsed);
+  // stoi stops at the first non-digit, so "1.5" would silently measure 1 second.
+  if (parsed != arg.size() || seconds < 1 || seconds > kMaxSeconds) {
+    throw std::runtime_error("seconds must be a whole number from 1 to 3600");
+  }
   std::ifstream csv(argv[1]);
   const aldex::common::IoMapResult io = aldex::common::loadIoMap(csv);
   if (!io.ok()) throw std::runtime_error(std::string(argv[1]) + ": " + io.errors.front());

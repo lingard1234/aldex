@@ -20,8 +20,13 @@ double periodMs(const char* name) { return profile()["cycles"][name]["ms"].as<do
 }  // namespace
 
 TEST(TimingProfile, PeriodsMatchTheCode) {
+  using aldex::app::ModuleApp;
+  // The loop counts in ModuleApp::tick() decide the simulated periods, so derive them from there.
+  constexpr double kScanMs = static_cast<double>(ModuleApp::kTickMs) / ModuleApp::kScansPerTick;
+  EXPECT_DOUBLE_EQ(periodMs("pmc_tick"), ModuleApp::kTickMs);
+  EXPECT_DOUBLE_EQ(periodMs("plc_scan"), kScanMs);
+  EXPECT_DOUBLE_EQ(periodMs("plant_step"), kScanMs / ModuleApp::kStepsPerScan);
   EXPECT_DOUBLE_EQ(periodMs("plc_scan"), aldex::plc::ScanStats::kPeriodNs / 1e6);
-  EXPECT_DOUBLE_EQ(periodMs("pmc_tick"), aldex::app::ModuleApp::kTickMs);
   EXPECT_DOUBLE_EQ(periodMs("state_publish"),
                    aldex::app::loadConfig(ALDEX_CONFIG_YML).statePeriodMs);
   EXPECT_EQ(profile()["recipes"]["fast_simulation"]["cycles"].as<int>(),
@@ -38,7 +43,10 @@ TEST(TimingProfile, EveryValueNamesItsSource) {
       const auto source = entry.second["source"].as<std::string>();
       EXPECT_EQ(kSources.count(source), 1U) << name << ": " << source;
       const bool published = source == "DATASHEET" || source == "REFERENCE";
-      EXPECT_EQ(static_cast<bool>(entry.second["url"]), published) << name;
+      // A missing or empty url gives "", so a published value cannot lose its address unnoticed.
+      const auto url = entry.second["url"].as<std::string>("");
+      const bool isWebAddress = url.starts_with("https://") || url.starts_with("http://");
+      EXPECT_EQ(isWebAddress, published) << name << ": " << url;
       ++entries;
     }
   }
