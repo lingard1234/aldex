@@ -20,6 +20,7 @@ make asan     # ASan + UBSan으로 빌드하고 테스트 (build-asan/)
 make ctc      # CTC 테스트
 make mmi      # MMI 테스트와 빌드
 make demo     # Module, CTC, MMI를 함께 실행
+make exp E=E16   # 1 ms 스캔 주기 실측 (약 2분)
 make format   # C++, C# 코드 스타일 맞추기 (.NET SDK 필요)
 make lint     # clang-format, clang-tidy 검사 (CI와 같음)
 make clean    # 빌드 폴더 삭제
