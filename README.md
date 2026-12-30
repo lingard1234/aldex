@@ -65,11 +65,8 @@ ALDex는 이를 위해 제어 시스템을 계층적으로 분리합니다.
 
 ![ALDex 전체 구성도. 장비 PC의 MMI, CTC, Module, Field가 AWS EC2의 K3s에 있는 Host, MES, Mosquitto, FDC, 관측 도구와 연결된다](docs/architecture.png)
 
-목표 구성도입니다. 아직 구현하지 않은 부분도 들어 있습니다.
 
 ## 🛠️ Tech Stack
-
-괄호에 주차가 있으면 아직 쓰지 않는 예정 기술입니다. W1은 2026-12-28에 시작하는 주입니다.
 
 ### 💻 Language & Framework
 
