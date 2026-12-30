@@ -51,7 +51,10 @@ std::string loadErrorAfter(const std::string& from, const std::string& to) {
   std::ifstream original(ALDEX_PM_PARAMS_YAML);
   std::string text((std::istreambuf_iterator<char>(original)), std::istreambuf_iterator<char>());
   const std::size_t at = text.find(from);
-  if (at == std::string::npos) return "test is out of date: no " + from;
+  if (at == std::string::npos) {
+    ADD_FAILURE() << "pm_v1.yaml no longer contains: " << from;
+    return "";
+  }
   text.replace(at, from.size(), to);
   const auto* info = ::testing::UnitTest::GetInstance()->current_test_info();
   const std::string file = ::testing::TempDir() + "aldex_" + info->name() + ".yaml";
