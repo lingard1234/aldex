@@ -1,4 +1,5 @@
 // Virtual Plant: physics models, time modes, fault injection (W2).
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <fstream>
@@ -27,6 +28,13 @@ HeaterParams quietPm1() {  // the real PM1 without sensor errors
   EXPECT_GT(params.powerW, 0.0) << "parameters were not loaded";
   params.noiseSigmaC = 0.0;
   params.driftCPerHour = 0.0;
+  return params;
+}
+
+// Same final temperature, ten times faster, so a test that waits for it stays short.
+HeaterParams fastPm1() {
+  HeaterParams params = quietPm1();
+  params.heatCapacityJPerK /= 10.0;
   return params;
 }
 
@@ -59,7 +67,7 @@ std::string loadErrorAfter(const std::string& from, const std::string& to) {
 }  // namespace
 
 TEST(PLT01, SettlesAtAnalyticTemperature) {
-  const HeaterParams p = quietPm1();
+  const HeaterParams p = fastPm1();
   HeaterModel heater(p, 1);
   const double u = 0.6;
   const double rise = p.resistanceKPerW * p.powerW * u;
@@ -98,16 +106,16 @@ TEST(PLT01, ChambersDifferByAtMostFivePercent) {
 }
 
 TEST(PLT01, BrokenHeaterCoolsToAmbient) {
-  const HeaterParams p = quietPm1();
+  const HeaterParams p = fastPm1();
   HeaterModel heater(p, 1);
-  run(heater, 60.0, {.output = 1.0});
+  run(heater, 10.0, {.output = 1.0});
   ASSERT_GT(heater.actualC(), 100.0);
   run(heater, 12.0 * tauS(p), {.output = 1.0}, {.heaterOpen = true});
   EXPECT_NEAR(heater.actualC(), p.ambientC, 0.01);
 }
 
 TEST(PLT01, WornHeaterLosesThirtyPercentOfItsPower) {
-  const HeaterParams p = quietPm1();
+  const HeaterParams p = fastPm1();
   HeaterModel heater(p, 1);
   run(heater, 12.0 * tauS(p), {.output = 0.5}, {.powerLoss = 0.3});
   EXPECT_NEAR(heater.actualC(), p.ambientC + p.resistanceKPerW * p.powerW * 0.5 * 0.7, 0.01);
@@ -122,8 +130,9 @@ TEST(PLT01, DisturbanceCoolsTheSusceptorAtOnce) {
 
 TEST(PLT01, DivergenceBecomesSensorBreakFault) {
   const HeaterParams p = quietPm1();
-  const double limitsW[] = {std::numeric_limits<double>::quiet_NaN(), 1e12, -1e12};
-  for (const double disturbanceW : limitsW) {
+  const std::array<double, 3> disturbancesW = {std::numeric_limits<double>::quiet_NaN(), 1e12,
+                                               -1e12};
+  for (const double disturbanceW : disturbancesW) {
     HeaterModel heater(p, 1);
     run(heater, 5.0, {.output = 0.5});
     const double before = heater.actualC();
