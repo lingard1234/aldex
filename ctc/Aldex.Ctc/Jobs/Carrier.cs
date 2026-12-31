@@ -53,7 +53,15 @@ public sealed class Carrier(string id)
 
     public void FinishProcess() => Change(CarrierState.InProcess, CarrierState.Complete);
 
-    public void Undock() => Change(CarrierState.Complete, CarrierState.ReadyToUnload);
+    /// <summary>After the job, or earlier when no wafer has left the carrier.</summary>
+    public void Undock()
+    {
+        if (State is not (CarrierState.Docked or CarrierState.Mapped or CarrierState.Complete))
+        {
+            throw new InvalidOperationException($"carrier {Id} is {State} and cannot be undocked");
+        }
+        State = CarrierState.ReadyToUnload;
+    }
 
     /// <summary>Taken off the load port. A carrier whose wafers are in the equipment cannot leave.</summary>
     public void Remove()

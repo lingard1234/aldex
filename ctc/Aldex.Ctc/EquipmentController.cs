@@ -20,9 +20,7 @@ public sealed class EquipmentController(JobManager jobs, IScheduler strategy, in
     private readonly ReservingScheduler _fallback = new();
     private EquipmentSnapshot? _decided; // the strategy has already seen this one
     private ProcessJob? _aborted;
-    private TimeSpan? _idleSince;
-    private JobState? _idleState;
-    private bool _stallReported;
+    private Stall? _stall;
 
     public event Action<SystemAlarm>? AlarmRaised;
 
@@ -156,24 +154,28 @@ public sealed class EquipmentController(JobManager jobs, IScheduler strategy, in
     {
         var active = jobs.Active;
         var hasWork = active is not null && (Snapshot.Inside.Any() || !Snapshot.Waiting.IsEmpty);
-        if (!hasWork || Snapshot.IsBusy || active!.State != _idleState)
+        if (!hasWork || Snapshot.IsBusy)
         {
-            _idleSince = null;
-            _idleState = active?.State;
-            _stallReported = false;
+            _stall = null;
             return;
         }
-        _idleSince ??= now;
-        if (_stallReported || now - _idleSince <= StallLimit) return;
-        _stallReported = true;
-        if (Snapshot.Chambers.Any(c => c is { Phase: ChamberPhase.Blocked, Wafer: not null }) || !Snapshot.Chambers.Any(c => c.Usable))
+        var needsOperator = Snapshot.Chambers.Any(c => c is { Phase: ChamberPhase.Blocked, Wafer: not null }) ||
+            !Snapshot.Chambers.Any(c => c.Usable);
+        // A command or a repair may get things moving, so the 30 s start again.
+        if (_stall is null || _stall.State != active!.State || _stall.NeedsOperator != needsOperator)
+        {
+            _stall = new Stall(now, active!.State, needsOperator);
+        }
+        if (_stall.Reported || now - _stall.Since <= StallLimit) return;
+        _stall = _stall with { Reported = true };
+        if (needsOperator)
         {
             Raise("SCH-WO-01", AlarmSeverity.Warning, "waiting for the operator: a chamber is blocked");
             return;
         }
         Raise("SCH-DL-01", AlarmSeverity.Alarm, "scheduler deadlock: the modules are healthy but nothing moved for 30 s");
         jobs.Pause(jobs.RunningControlJob!);
-        _idleState = active.State; // our own pause is not progress
+        _stall = _stall with { State = active.State }; // our own pause is not progress
     }
 
     private void Raise(string code, AlarmSeverity severity, string text) =>
@@ -188,4 +190,7 @@ public sealed class EquipmentController(JobManager jobs, IScheduler strategy, in
         AbortProcess a => $"abort {Station.Chamber(a.Chamber)}",
         _ => action.ToString(),
     };
+
+    /// <summary>Since when nothing has moved, and under which conditions.</summary>
+    private sealed record Stall(TimeSpan Since, JobState State, bool NeedsOperator, bool Reported = false);
 }

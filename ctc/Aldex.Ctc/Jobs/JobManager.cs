@@ -87,13 +87,24 @@ public sealed class JobManager(Func<string, bool> recipeExists, Func<bool> alarm
 
     public ProcessJob? Find(string processJobId) => _processJobs.GetValueOrDefault(processJobId);
 
-    public void AddCarrier(Carrier carrier) => _carriers.Add(carrier.Id, carrier);
+    /// <summary>A carrier that has left may be replaced by one with the same ID.</summary>
+    public void AddCarrier(Carrier carrier)
+    {
+        if (_carriers.TryGetValue(carrier.Id, out var old) && old != carrier && old.State != CarrierState.NotPresent)
+        {
+            throw new InvalidOperationException($"carrier {carrier.Id} is already on a load port");
+        }
+        _carriers[carrier.Id] = carrier;
+    }
 
     /// <summary>The host accepts the slot map (Proceed), which lets a job on this carrier start.</summary>
-    public void ConfirmCarrier(string carrierId)
+    public CommandReply ConfirmCarrier(string carrierId)
     {
-        _carriers[carrierId].Confirm();
+        if (!_carriers.TryGetValue(carrierId, out var carrier)) return Rejected("UNKNOWN_CARRIER");
+        if (carrier.State != CarrierState.Mapped) return Rejected("CARRIER_NOT_MAPPED");
+        carrier.Confirm();
         foreach (var id in _controlJobs.Keys) Advance(id);
+        return Accepted;
     }
 
     /// <summary>Without slots, every wafer. Slots that are empty or badly seated are left out.</summary>
@@ -132,7 +143,7 @@ public sealed class JobManager(Func<string, bool> recipeExists, Func<bool> alarm
         if (!_controlJobs.ContainsKey(controlJobId)) return Rejected("UNKNOWN_JOB");
         if (alarmActive()) return Rejected("JOB-START-NG");
         if (RunningControlJob is { } running && running != controlJobId) return Rejected("JOB_RUNNING");
-        if (Current(controlJobId) is not { State: JobState.WaitingForStart }) return Rejected("NOT_READY");
+        if (Current(controlJobId) is not { State: JobState.WaitingForStart, Carrier.State: CarrierState.Mapped }) return Rejected("NOT_READY");
         RunningControlJob = controlJobId;
         Advance(controlJobId);
         return Accepted;
@@ -228,7 +239,7 @@ public sealed class JobManager(Func<string, bool> recipeExists, Func<bool> alarm
         if (Current(controlJobId) is not { } job) return;
         if (job.State == JobState.Queued) Change(job, JobState.SettingUp);
         if (job.State == JobState.SettingUp && job.Carrier.Confirmed) Change(job, JobState.WaitingForStart);
-        if (job.State == JobState.WaitingForStart && RunningControlJob == controlJobId)
+        if (job is { State: JobState.WaitingForStart, Carrier.State: CarrierState.Mapped } && RunningControlJob == controlJobId)
         {
             job.Carrier.StartProcess();
             Change(job, JobState.Processing);

@@ -315,6 +315,30 @@ public class JobTests
         Assert.True(_jobs.Start("CJ3").Accepted);
     }
 
+    [Fact]
+    public void Carrier_UnusedOneCanLeaveAndComeBack()
+    {
+        ReadyJob("1");
+        var carrier = _jobs.Find("PJ1")!.Carrier;
+        carrier.Undock();
+        AssertRejected("NOT_READY", _jobs.Start("CJ1")); // its wafers are not there any more
+        Assert.True(_jobs.Abort("CJ1").Accepted);
+        carrier.Remove();
+
+        AddMappedCarrier(_jobs, "FOUP1");
+        Assert.True(_jobs.CreateProcessJob("PJ2", "FOUP1", "ALD").Accepted);
+        var twice = Assert.Throws<InvalidOperationException>(() => AddMappedCarrier(_jobs, "FOUP1"));
+        Assert.Contains("FOUP1", twice.Message);
+    }
+
+    [Fact]
+    public void Confirm_ForAWrongCarrierIsRejected()
+    {
+        _jobs.AddCarrier(DockedCarrier("DOCKED"));
+        AssertRejected("UNKNOWN_CARRIER", _jobs.ConfirmCarrier("nope"));
+        AssertRejected("CARRIER_NOT_MAPPED", _jobs.ConfirmCarrier("DOCKED"));
+    }
+
     internal static void AddMappedCarrier(JobManager jobs, string id, SlotState[]? slots = null)
     {
         var carrier = DockedCarrier(id);

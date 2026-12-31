@@ -194,6 +194,19 @@ public class SchedulerTests
         Assert.Single(sim.Alarms);
     }
 
+    [Fact]
+    public void Stall_ThatIsStillThereAfterTheRepairIsADeadlock()
+    {
+        var sim = new EquipmentSim(new FifoScheduler());
+        sim.At(200, () => sim.Hold(0)); // PM1 waits to unload, and S0 is about to deadlock
+        sim.RunUntil(() => sim.Alarms.Count > 0, 2000);
+        Assert.Equal("SCH-WO-01", Assert.Single(sim.Alarms).Code);
+
+        sim.Repair(0);
+        sim.RunUntil(() => false, sim.Now.TotalSeconds + 100);
+        Assert.Equal(["SCH-WO-01", "SCH-DL-01"], sim.Alarms.Select(a => a.Code));
+    }
+
     // E3, target 0 deadlocks. The seed of a failure is in the message.
     [Fact]
     public void Random_10000ScenariosNeverDeadlock()
