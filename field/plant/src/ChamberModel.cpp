@@ -15,6 +15,11 @@ namespace {
 constexpr double kStepS = 0.001 / ChamberModel::kStepsPerMs;
 constexpr double kStepMs = 1.0 / ChamberModel::kStepsPerMs;
 constexpr double kMaxValveMs = 1000.0;
+// Far above any real chamber. They keep the pressure finite: NaN would never count as
+// over-pressure.
+constexpr double kMaxSccm = 100'000.0;
+constexpr double kMinVolumeL = 0.001;
+constexpr double kMaxVolumeL = 1000.0;
 // 1 sccm is 1 cm3 per minute of gas at 0 C and 760 Torr.
 constexpr double kTorrLPerSPerSccm = 760.0 / 1000.0 / 60.0;
 
@@ -39,6 +44,7 @@ std::vector<ConductancePoint> readConductance(const YAML::Node& chamber) {
   }
   require(curve.size() >= 2 && curve.front().openingPct == 0.0 && curve.back().openingPct == 100.0,
           name, "given from 0 to 100 %");
+  require(curve.back().litersPerS > 0.0, name, "above 0 L/s when fully open");
   return curve;
 }
 
@@ -48,7 +54,8 @@ MfcParams readMfc(const YAML::Node& mfc) {
   const double tauMs = number("tau_ms");
   const double deadband = number("deadband_fs");
   const double accuracy = number("accuracy_fs");
-  require(fullScale > 0.0, "mfc.full_scale_sccm", "above 0");
+  require(fullScale > 0.0 && fullScale <= kMaxSccm, "mfc.full_scale_sccm",
+          "above 0 and up to 100000");
   require(tauMs >= kStepMs, "mfc.tau_ms", "at least one 0.1 ms step");
   require(deadband >= 0.0 && deadband < 1.0, "mfc.deadband_fs", "0 or more and below 1");
   require(accuracy >= 0.0 && accuracy < 1.0, "mfc.accuracy_fs", "0 or more and below 1");
@@ -64,8 +71,11 @@ ValveParams readValve(const YAML::Node& timing, const std::string& profile) {
   const auto number = [&](const std::string& key) {
     return readNumber(valve, key, name + "." + key);
   };
+  require(valve.IsMap(), name, "a map of delays");
+  const bool twoTimes = valve["open_ms"] || valve["close_ms"];
+  require(!(twoTimes && valve["response_ms"]), name, "either open_ms and close_ms or response_ms");
   ValveParams p;
-  if (valve["open_ms"]) {
+  if (twoTimes) {
     p.openMs = number("open_ms");
     p.closeMs = number("close_ms");
   } else {  // most datasheets give one response time for both directions
@@ -74,7 +84,7 @@ ValveParams readValve(const YAML::Node& timing, const std::string& profile) {
   }
   if (valve["spread_ms"]) p.spreadMs = number("spread_ms");
   const auto [shortest, longest] = std::minmax(p.openMs, p.closeMs);
-  require(shortest > 0.0 && longest <= kMaxValveMs, name + " delay", "above 0 and up to 1000 ms");
+  require(shortest >= kStepMs && longest <= kMaxValveMs, name + " delay", "0.1 to 1000 ms");
   require(p.spreadMs >= 0.0 && p.spreadMs < shortest, name + ".spread_ms",
           "0 or more and below the delay");
   return p;
@@ -109,7 +119,8 @@ ChamberParams loadChamberParams(const std::filesystem::path& pmFile,
     p.volumeL = readNumber(chamber, "volume_l", "chamber.volume_l");
     p.overPressureTorr = readNumber(chamber, "over_pressure_torr", "chamber.over_pressure_torr");
     p.conductance = readConductance(chamber);
-    require(p.volumeL > 0.0, "chamber.volume_l", "above 0");
+    require(p.volumeL >= kMinVolumeL && p.volumeL <= kMaxVolumeL, "chamber.volume_l",
+            "0.001 to 1000");
     // Otherwise one Euler step removes more gas than the chamber holds.
     require(p.conductance.back().litersPerS * kStepS < p.volumeL, "chamber.volume_l",
             "more than the pump removes in 0.1 ms");
@@ -119,7 +130,7 @@ ChamberParams loadChamberParams(const std::filesystem::path& pmFile,
       const std::string key = "ALD" + std::to_string(i + 1);
       const std::string name = "chamber.pulse_sccm." + key;
       p.pulseSccm.at(i) = readNumber(pulse, key, name);
-      require(p.pulseSccm.at(i) >= 0.0, name, "0 or more");
+      require(p.pulseSccm.at(i) >= 0.0 && p.pulseSccm.at(i) <= kMaxSccm, name, "0 to 100000");
     }
     p.mfc = readMfc(child(root, "mfc", "mfc"));
     profile = read<std::string>(root, "valve_profile", "valve_profile");

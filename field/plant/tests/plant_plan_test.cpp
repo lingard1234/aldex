@@ -525,6 +525,40 @@ TEST(PLT02, UnusableChamberParametersAreRejectedByName) {
   names("[20, 1.7]", "[20, 1.7, 3]", "conductance");
   names("[20, 1.7]", "[20, .nan]", "conductance");
   names("volume_l: 0.3", "volume_l: 0.001", "volume_l");  // empties in less than one step
+  // Finite, but the pressure would overflow to NaN and never count as over-pressure.
+  names("ALD1: 216", "ALD1: 1e308", "pulse_sccm.ALD1");
+  names("full_scale_sccm: 500", "full_scale_sccm: 1e308", "full_scale_sccm");
+  names("volume_l: 0.3", "volume_l: 1e-300", "volume_l");
+  names("[[0, 0], [10, 0.6], [20, 1.7], [38, 5.07], [60, 15], [80, 33], [100, 60]]",
+        "[[0, 0], [100, 0]]", "conductance");  // the pump could never remove gas
+}
+
+TEST(PLT02, UnusableValveProfilesAreRejectedByName) {
+  const std::string file = ::testing::TempDir() + "aldex_valve_profile.yaml";
+  const auto load = [&](const std::string& profile) -> std::string {
+    std::ofstream(file) << "valves:\n  default: " << profile << "\n";
+    try {
+      (void)loadChamberParams(ALDEX_PM_PARAMS_YAML, file);
+      return "";
+    } catch (const std::runtime_error& e) {
+      return e.what();
+    }
+  };
+  const auto names = [&](const std::string& profile, const std::string& key) {
+    const std::string error = load(profile);
+    EXPECT_NE(error.find(key), std::string::npos) << profile << " gave: " << error;
+  };
+  EXPECT_EQ(load("{ open_ms: 3, close_ms: 4 }"), "");
+  EXPECT_EQ(load("{ response_ms: 5 }"), "");
+  names("{ open_ms: 3 }", "valves.default.close_ms");
+  names("{ close_ms: 4 }", "valves.default.open_ms");
+  // Both forms at once: one of them would be ignored without a word.
+  names("{ close_ms: 4, response_ms: 3 }", "valves.default");
+  names("{ open_ms: 3, close_ms: 4, response_ms: 9 }", "valves.default");
+  names("5", "valves.default");
+  names("{ response_ms: 0.01 }", "valves.default");  // shorter than one step
+  names("{ response_ms: 2000 }", "valves.default");
+  names("{ response_ms: 5, spread_ms: 5 }", "valves.default.spread_ms");
 }
 
 // PLT-04 time modes

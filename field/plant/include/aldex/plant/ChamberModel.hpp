@@ -40,8 +40,9 @@ struct ChamberParams {
   ValveParams valve;
 };
 
-// pm_vN.yaml holds the chamber and names a valve profile in timing-profile.yaml. No defaults: a
-// missing key, an unusable value or a missing file throws std::runtime_error naming it.
+// pm_vN.yaml holds the chamber and names a valve profile in timing-profile.yaml. A missing key, an
+// unusable value or a missing file throws std::runtime_error naming it. Only spread_ms is optional:
+// a profile without it gives every valve the nominal delay.
 [[nodiscard]] ChamberParams loadChamberParams(const std::filesystem::path& pmFile,
                                               const std::filesystem::path& timingFile);
 
