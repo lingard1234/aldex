@@ -25,13 +25,15 @@ public:
   void load(const common::StepTable& table) noexcept;
 
   // Downloads the table for this many cycles and starts it. The PLC starts on a rising edge, so
-  // stop() must have been called at least one scan before. If the PLC does not take the writes,
+  // stopped() must have been true for at least one scan. If the PLC does not take the writes,
   // failed() is true.
   void start(int cycles);
   // Closes the ALD valves within one scan. Harmless when nothing runs, so it can be repeated to
   // repair a lost write.
   void stop();
   [[nodiscard]] bool started() const noexcept { return started_; }
+  // The PLC took the last stop().
+  [[nodiscard]] bool stopped() const noexcept { return stopped_; }
 
   // Both as of the last TagService::poll(), and only of the run started last.
   [[nodiscard]] int cyclesDone() const;
@@ -52,6 +54,7 @@ private:
   common::StepTable table_;
   std::int64_t cycleMs_ = 0;
   bool started_ = false;
+  bool stopped_ = false;
   bool writeFailed_ = false;
 };
 

@@ -61,7 +61,11 @@ void PMCController::runPulses(PMState before) {
   if (state != before || !machine_.outputs().runAldCycles) {
     executor_.stop();
   } else if (!executor_.started()) {
-    executor_.start(state == PMState::Season ? params_.seasonCycles : params_.aldCycles);
+    if (executor_.stopped()) {
+      executor_.start(state == PMState::Season ? params_.seasonCycles : params_.aldCycles);
+    } else {
+      executor_.stop();  // the last one was lost: repeat it and start at the next tick
+    }
   }
 }
 

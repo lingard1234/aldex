@@ -34,6 +34,7 @@ void RecipeExecutor::start(int cycles) {
   table.cycles = cycles;
   table.checksum = common::stepTableChecksum(table);
   started_ = true;
+  stopped_ = false;
   // Start goes last: the PLC reads the table when it sees the edge.
   writeFailed_ = !tags_.writeWords(tableTag_, common::toWords(table)) ||
                  !tags_.write(abortTag_, 0.0) || !tags_.write(startTag_, 1.0);
@@ -41,8 +42,10 @@ void RecipeExecutor::start(int cycles) {
 
 void RecipeExecutor::stop() {
   started_ = false;
-  (void)tags_.write(abortTag_, 1.0);
-  (void)tags_.write(startTag_, 0.0);
+  // Try both even if the first is lost.
+  const bool aborted = tags_.write(abortTag_, 1.0);
+  const bool startLow = tags_.write(startTag_, 0.0);
+  stopped_ = aborted && startLow;
 }
 
 int RecipeExecutor::cyclesDone() const {

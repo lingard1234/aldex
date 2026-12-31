@@ -29,14 +29,20 @@ struct Pm {
     EXPECT_EQ(driver.connect(), common::PlcStatus::Ok);
   }
 
-  void tick() {
+  // writesLost: the connection drops after the poll and is back before the next tick.
+  void tick(bool writesLost = false) {
     for (int scan = 0; scan < 10; ++scan) {
       for (int step = 0; step < 10; ++step) plant.step();
       plc.scan(plant);
       watchValves();
     }
     EXPECT_EQ(tags.poll(), common::PlcStatus::Ok);
+    if (writesLost) driver.setReachable(false);
     pm.tick(10);
+    if (writesLost) {
+      driver.setReachable(true);
+      EXPECT_EQ(driver.connect(), common::PlcStatus::Ok);
+    }
   }
 
   // Ticks until the state is reached. Returns the simulated time, or -1 after maxMs.
@@ -137,7 +143,9 @@ TEST_F(RecipeRun, AbortDuringAldKeepsTheCycleCount) {
   for (int ms = 0; ms < 3 * 1700 + 500; ms += 10) pm_->tick();
   pm_->tick();
   ASSERT_EQ(pm_->plc.outputs().aldOpen, (std::array{false, false}));
-  while (!pm_->plc.outputs().aldOpen[0]) pm_->tick();  // stop in the middle of the next pulse
+  // Stop in the middle of the next pulse, which is less than a cycle away.
+  for (int ms = 0; ms < 1700 && !pm_->plc.outputs().aldOpen[0]; ms += 10) pm_->tick();
+  ASSERT_TRUE(pm_->plc.outputs().aldOpen[0]);
   ASSERT_TRUE(pm.handle(pmc::Cmd::Abort).accepted);
   pm_->plc.scan(pm_->plant);
   EXPECT_FALSE(pm_->plc.outputs().aldOpen[0]);  // within one scan
@@ -226,4 +234,18 @@ TEST_F(RecipeRun, SeasonRuns20CyclesAfterClean) {
   EXPECT_EQ(pm_->pulses, (std::array{20, 20}));
   for (int ms = 0; ms < 70'000; ms += 10) pm_->tick();
   EXPECT_EQ(pm_->pulses, (std::array{60, 60}));  // MONITOR ran its own 40
+}
+
+// The PLC starts on a rising edge. If it never saw Start low, MONITOR would wait for ever.
+TEST_F(RecipeRun, LostStopIsRepeatedBeforeTheNextStart) {
+  pmc::PMCController& pm = pm_->pm;
+  ASSERT_TRUE(pm.handle(pmc::Cmd::Disable).accepted);
+  ASSERT_TRUE(pm.handle(pmc::Cmd::StartPm).accepted);
+  ASSERT_NE(pm_->runUntil(PMState::Season, 60'000), -1);
+  for (int ms = 0; ms < 34'000 + kHandoverMs - 10; ms += 10) pm_->tick();
+  ASSERT_EQ(pm.snapshot().state, PMState::Season);
+  pm_->tick(true);  // loses the stop between the two runs
+  ASSERT_EQ(pm.snapshot().state, PMState::Monitor);
+  for (int ms = 0; ms < 70'000; ms += 10) pm_->tick();
+  EXPECT_EQ(pm_->pulses, (std::array{60, 60}));
 }
