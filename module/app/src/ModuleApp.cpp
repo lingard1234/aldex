@@ -23,18 +23,15 @@ constexpr std::array<std::pair<std::string_view, pmc::Cmd>, 7> kCommands{{
 }  // namespace
 
 ModuleApp::ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks)
-    : plc_(map, std::move(interlocks)),
-      driver_(plc_.memory()),
+    : field_(map, std::move(interlocks)),
+      driver_(field_.plc().memory()),
       tags_(map, driver_),
       pm1_("PM1", tags_) {
   (void)driver_.connect();  // SimDriver in the same process is always reachable
 }
 
 void ModuleApp::tick() {
-  for (int scan = 0; scan < kScansPerTick; ++scan) {
-    for (int step = 0; step < kStepsPerScan; ++step) plant_.step();
-    plc_.scan(plant_);
-  }
+  for (int scan = 0; scan < kScansPerTick; ++scan) field_.scan();
   // With SimDriver this cannot fail. PIF-03 / PIF-05 handle a lost PLC.
   (void)tags_.poll();
   pm1_.tick(kTickMs);
