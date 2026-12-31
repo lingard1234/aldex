@@ -34,18 +34,22 @@ std::string errorOf(const std::string& yaml) {
 TEST(Config, RepositoryConfigIsValid) {
   const Config config = loadConfig(ALDEX_CONFIG_YML);
   EXPECT_TRUE(std::filesystem::exists(config.ioMap)) << config.ioMap;
+  EXPECT_TRUE(std::filesystem::exists(config.interlocks)) << config.interlocks;
   EXPECT_NE(config.commandPort, config.statePort);
 }
 
 TEST(Config, ErrorNamesTheKey) {
   const std::string good =
-      "module: {io_map: a.csv, command_port: 1, state_port: 2, state_period_ms: 100}";
+      "module: {io_map: a.csv, interlocks: b.yaml, command_port: 1, state_port: 2, "
+      "state_period_ms: 100}";
   EXPECT_EQ(errorOf(good), "");
   const auto replaced = [&](const std::string& from, const std::string& to) {
     std::string yaml = good;
     return errorOf(yaml.replace(yaml.find(from), from.size(), to));
   };
   EXPECT_NE(replaced("state_port: 2", "x: 2").find("module.state_port is missing"),
+            std::string::npos);
+  EXPECT_NE(replaced("interlocks: b.yaml", "x: 1").find("module.interlocks is missing"),
             std::string::npos);
   EXPECT_NE(replaced("command_port: 1", "command_port: 70000").find("module.command_port"),
             std::string::npos);
