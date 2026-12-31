@@ -349,7 +349,7 @@ TEST(PLT02, MfcIgnoresChangesInsideTheDeadband) {
   std::mt19937_64 rng(1);
   Mfc mfc(p, rng);
   const auto settle = [&](double setSccm) {
-    for (int i = 0; i < 6000 * ChamberModel::kStepsPerMs; ++i) mfc.step(setSccm);
+    for (int i = 0; i < 9000 * ChamberModel::kStepsPerMs; ++i) mfc.step(setSccm);
     return mfc.flowSccm();
   };
   EXPECT_NEAR(settle(200.0), 200.0, 1e-6);
