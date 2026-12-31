@@ -9,7 +9,7 @@ description: CodeRabbit이 사용량 제한, 크레딧 부족, 무응답으로 P
 
 ## 1. 지금 상태 보기
 
-제한에 걸려도 체크는 성공으로 나온다. 체크의 색이 아니라 제목과 댓글을 본다.
+제한에 걸려도 체크는 실패가 아니라 중립이나 성공으로 나온다. 체크의 색이 아니라 제목과 댓글을 본다.
 
 ```bash
 R=repos/lingard1234/aldex; PR=<번호>
@@ -34,12 +34,12 @@ gh api --paginate "$R/issues/$PR/comments?per_page=100" --jq '.[] | select(.user
 
 처음 맞는 것을 쓰고, 5분을 더한다. 시각은 모두 UTC로 바꾼다.
 
-1. 댓글에 적힌 시각이나 남은 시간. 남은 시간은 지금이 아니라 그 댓글의 `updated_at`에 더한다.
+1. 댓글에 적힌 시각이나 남은 시간("Next included review available in 50 minutes"). 남은 시간은 지금이 아니라 그 댓글의 `updated_at`에 더한다.
 2. 크레딧 부족이면 댓글의 "Your balance resets to ... on ..."에 나온 날짜. 이 PR에 없으면 최근 PR의 댓글에서 찾는다.
 3. PR에 `@coderabbitai reviews remaining?`을 한 번 남겨 받은 답. 이 질문은 리뷰를 쓰지 않는다.
 4. 횟수 제한인데 시각을 모르거나 무응답이면 1시간 뒤. 횟수는 정각에 초기화되지 않고 먼저 쓴 것부터 한 시간이 지나면 하나씩 돌아온다.
 
-공개 저장소는 시간당 리뷰 횟수가 적다(#39에서는 1번). 리뷰 본문 끝의 "Included review availability"에 남은 횟수가 0이면, 마지막 리뷰에서 1시간이 지난 뒤에 요청한다.
+공개 저장소는 무료지만 시간당 리뷰 횟수가 적다(#39에서는 1번). 리뷰 본문 끝의 "Included review availability"에 남은 횟수가 0이면, 마지막 리뷰에서 1시간이 지난 뒤에 요청한다.
 
 크레딧 부족인데 날짜를 모르면 추측하지 말고 알린다.
 
