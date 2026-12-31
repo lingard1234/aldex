@@ -14,20 +14,22 @@ description: CodeRabbit이 사용량 제한, 크레딧 부족, 무응답으로 P
 ```bash
 R=repos/lingard1234/aldex; PR=<번호>
 SHA=$(gh api $R/pulls/$PR --jq .head.sha)
-gh api $R/commits/$SHA/check-runs --jq '.check_runs[] | select(.name=="CodeRabbit") | [.status, .conclusion, .output.title] | @tsv'
+gh api $R/commits/$SHA/check-runs --jq '.check_runs[] | select(.name=="CodeRabbit") | [.started_at, .status, .conclusion, .output.title] | @tsv'
 gh api --paginate "$R/issues/$PR/comments?per_page=100" --jq '.[] | select(.user.login=="coderabbitai[bot]") | [.updated_at, .body] | @tsv'
 # 누가 언제 리뷰를 요청했는지. "reviews remaining?"은 요청이 아니라서 빠진다
 gh api --paginate "$R/issues/$PR/comments?per_page=100" --jq '.[] | select(.user.login!="coderabbitai[bot]") | select(.body | test("^\\s*@coderabbitai (full )?review\\b")) | [.created_at, .user.login] | @tsv'
 ```
 
+**이번 요청의 응답만 본다.** 이번 요청은 마지막 `@coderabbitai review` 댓글이고, 없으면 PR을 리뷰 준비로 바꾼 때다. 그보다 먼저 시작한 체크(`started_at`)와 그 뒤로 바뀌지 않은 댓글(`updated_at`)은 이전 리뷰나 이전 제한의 것이니 빼고 판단한다.
+
 | 체크 제목이나 댓글 | 뜻 | 할 일 |
 | --- | --- | --- |
 | `Finished` | 이 커밋을 리뷰함 | 끝. 지적을 처리한다 |
 | 진행 중 | 리뷰하는 중 | 기다린다. 다시 요청하지 않는다 |
-| `Review skipped: incremental reviews are disabled` | 요청하지 않아서 안 함 | 다시 리뷰받아야 하는 변경이면 `@coderabbitai review`를 바로 남긴다 |
+| `Review skipped: incremental reviews are disabled` | 요청하지 않아서 안 함 | 다시 리뷰받아야 하는 변경이면 `@coderabbitai review`를 남긴다. 남은 횟수가 0이면 먼저 2번 |
 | `Review rate limited` 또는 댓글에 rate limit | 시간당 횟수 제한 | 2번 |
 | 댓글에 크레딧이 없다거나 결제 때문에 리뷰를 멈췄다는 안내 | 월 크레딧 부족 | 2번 |
-| 체크도 댓글도 없고, 요청한 지 30분이 지남 | 무응답. CodeRabbit이 알림을 놓쳤을 수 있다 | 2번의 4 |
+| 이번 요청의 응답이 하나도 없음 | 30분이 안 지났으면 기다린다. 지났으면 무응답. CodeRabbit이 알림을 놓쳤을 수 있다 | 2번의 4 |
 | 그 밖의 이유 | 제한이 아님 | 원인을 고친다. 모르면 알린다 |
 
 ## 2. 풀리는 시각 정하기
@@ -55,7 +57,7 @@ gh api --paginate "$R/issues/$PR/comments?per_page=100" --jq '.[] | select(.user
 ## 4. 다시 요청하기
 
 1. 본문에 "리뷰 중단"이 있으면 1번으로 상태만 본다. 그 뒤 리뷰가 왔으면 5항으로 가고, 아니면 요청하지 않고 끝낸다. "리뷰 대기"의 시각이 안 지났어도 아무것도 하지 않고 끝낸다.
-2. 1번을 다시 한다. PR이 닫혔거나, 이미 리뷰했거나, 리뷰하는 중이거나, 적힌 시각 뒤에 누가 이미 요청했거나, 본문의 "요청"이 5번이면 새로 요청하지 않는다.
+2. 1번을 다시 한다. PR이 닫혔거나, 이미 리뷰했거나, 리뷰하는 중이거나, 적힌 시각 뒤에 누가 이미 요청했고 아직 30분이 안 지났거나, 본문의 "요청"이 5번이면 새로 요청하지 않는다.
 3. `@coderabbitai review`를 한 번 남기고, 본문의 "요청" 횟수를 하나 올린다.
-4. 10분쯤 뒤 1번으로 확인한다. 또 제한이면 2번부터 다시 한다. 시각을 모르는 채 1시간씩 기다리는 것은 2시간, 4시간으로 늘린다. 다섯 번 요청해도 안 되면 본문의 줄을 `리뷰 중단: 요청 5번 실패, 확인 필요`로 바꾸고 한 번 알린 뒤 멈춘다.
+4. 10분쯤 뒤 1번으로 확인한다. 아직 응답이 없으면 요청한 지 30분이 되는 때에 한 번 더 확인하도록 예약한다. 또 제한이거나 무응답이면 2번으로 새 시각을 정하고, 본문의 줄을 그 시각으로 고친 뒤 3번처럼 기다린다. 시각을 모르는 채 1시간씩 기다리는 것은 2시간, 4시간으로 늘린다. 다섯 번 요청해도 안 되면 본문의 줄을 `리뷰 중단: 요청 5번 실패, 확인 필요`로 바꾸고 한 번 알린 뒤 멈춘다.
 5. 리뷰가 오면 본문의 "리뷰 대기"나 "리뷰 중단" 줄을 지우고, 지적 처리와 병합을 이어서 한다. `/next-feature`가 만든 PR이면 그 스킬의 5번과 6번이다. 다른 PR은 지적까지만 처리하고 병합하지 않는다.
