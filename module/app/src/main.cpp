@@ -8,10 +8,12 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 
 #include "aldex/app/Config.hpp"
 #include "aldex/app/ModuleApp.hpp"
 #include "aldex/ipc/FrameServer.hpp"
+#include "aldex/plc/Interlocks.hpp"
 
 namespace {
 
@@ -24,7 +26,13 @@ int run(int argc, char** argv) {
     std::cerr << config.ioMap.string() << ": " << error << '\n';
   if (!io.ok()) return 1;
 
-  const auto app = std::make_unique<aldex::app::ModuleApp>(io.map);  // too big for the stack
+  aldex::plc::InterlockTable interlocks = aldex::plc::loadInterlocks(config.interlocks);
+  for (const std::string& error : interlocks.errors) std::cerr << error << '\n';
+  if (!interlocks.ok())
+    std::cerr << "Module: hard interlocks unusable, all dangerous outputs stay off\n";
+
+  // On the heap: too big for the stack.
+  const auto app = std::make_unique<aldex::app::ModuleApp>(io.map, std::move(interlocks));
   aldex::ipc::FrameServer commands(config.commandPort);
   aldex::ipc::FrameServer states(config.statePort);
   std::cout << "Module: commands on " << commands.port() << ", state on " << states.port() << '\n'

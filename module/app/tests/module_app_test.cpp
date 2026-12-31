@@ -18,7 +18,7 @@ protected:
     std::ifstream csv(ALDEX_IO_MAP_CSV);
     io_ = common::loadIoMap(csv);
     ASSERT_TRUE(io_.ok());
-    app_ = std::make_unique<app::ModuleApp>(io_.map);
+    app_ = std::make_unique<app::ModuleApp>(io_.map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML));
   }
 
   void ticks(int count) {
@@ -55,7 +55,16 @@ TEST_F(ModuleAppTest, SetpointReachesThePlantAndComesBack) {
 
 TEST_F(ModuleAppTest, ScaleThatCannotHoldTheSetpointStopsTheStart) {
   io_.map.tags.find("PM1.Heater.TempSV")->second.scale = 0.001;
-  EXPECT_THROW(app::ModuleApp{io_.map}, std::invalid_argument);
+  EXPECT_THROW((app::ModuleApp{io_.map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML)}),
+               std::invalid_argument);
+}
+
+// PLC-03: the program runs, but nothing dangerous turns on.
+TEST_F(ModuleAppTest, BadInterlockTableKeepsTheHeaterOff) {
+  app_ = std::make_unique<app::ModuleApp>(io_.map, plc::loadInterlocks("no-such-file.yaml"));
+  ticks(5);
+  EXPECT_DOUBLE_EQ(app_->state().heaterC, 25.0);  // ambient
+  EXPECT_EQ(app_->state().state, "IDLE");
 }
 
 TEST_F(ModuleAppTest, CommandChangesTheReportedState) {
