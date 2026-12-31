@@ -8,6 +8,7 @@
 #include "aldex/plant/VirtualPlant.hpp"
 #include "aldex/plc/SoftPlc.hpp"
 #include "aldex/pmc/PMCController.hpp"
+#include "aldex/pmc/Recipe.hpp"
 #include "aldex/pmc/TagService.hpp"
 
 namespace aldex::app {
@@ -21,6 +22,11 @@ public:
   // Throws std::invalid_argument if the map lacks a needed tag or cannot hold the setpoint. map
   // must outlive the app.
   explicit ModuleApp(const common::IoMap& map);
+
+  // Replaces the default recipe. False while a wafer is processed.
+  [[nodiscard]] bool loadRecipe(const pmc::ConvertedRecipe& recipe) {
+    return pm1_.loadRecipe(recipe);
+  }
 
   // 10 ms: 10 PLC scans with 10 plant steps each, then one PMC tick.
   void tick();

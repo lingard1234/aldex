@@ -8,6 +8,8 @@
 #include <stdexcept>
 #include <string>
 
+#include "aldex/pmc/Recipe.hpp"
+
 using aldex::app::Config;
 using aldex::app::loadConfig;
 
@@ -34,12 +36,16 @@ std::string errorOf(const std::string& yaml) {
 TEST(Config, RepositoryConfigIsValid) {
   const Config config = loadConfig(ALDEX_CONFIG_YML);
   EXPECT_TRUE(std::filesystem::exists(config.ioMap)) << config.ioMap;
+  EXPECT_TRUE(
+      aldex::pmc::convertRecipe(aldex::pmc::loadProcessRecipe(config.timingProfile, config.recipe))
+          .ok());
   EXPECT_NE(config.commandPort, config.statePort);
 }
 
 TEST(Config, ErrorNamesTheKey) {
   const std::string good =
-      "module: {io_map: a.csv, command_port: 1, state_port: 2, state_period_ms: 100}";
+      "module: {io_map: a.csv, timing_profile: t.yaml, recipe: r, "
+      "command_port: 1, state_port: 2, state_period_ms: 100}";
   EXPECT_EQ(errorOf(good), "");
   const auto replaced = [&](const std::string& from, const std::string& to) {
     std::string yaml = good;
