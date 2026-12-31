@@ -8,6 +8,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -445,23 +446,45 @@ TEST(PLC03, Il05BlocksPmGateOnPressureOrOpenAldValve) {
     in.analog[at(Analog::TmTorr)] = std::numeric_limits<double>::quiet_NaN();
     EXPECT_EQ(tryAlone(in, pm.gate), 5);
 
+    for (const Output ald : {pm.ald1, pm.ald2}) expectNeverTogether(pm.gate, ald, 5);
+  }
+}
+// Not in the PMC spec, which blocks the gate only. Closing it could hit the robot arm.
+TEST(PLC03, Il05KeepsAnOpenGateOpenAndBlocksTheAldValve) {
+  for (const Pm& pm : kPms) {
     for (const Output ald : {pm.ald1, pm.ald2}) {
-      in = safeInputs();
-      in.closed[at(ald)] = false;
-      EXPECT_EQ(tryAlone(in, pm.gate), 5);
-      // Commanded in the same scan: the valve is free to open, the gate is not.
       Interlocks interlocks = specTable();
-      OutputBits on = interlocks.apply(safeInputs(), request({pm.gate, ald}));
-      EXPECT_TRUE(on[at(ald)]);
-      EXPECT_FALSE(on[at(pm.gate)]);
-      // The gate was open first: still never both.
-      interlocks = specTable();
-      (void)interlocks.apply(safeInputs(), request({pm.gate}));
-      on = interlocks.apply(safeInputs(), request({pm.gate, ald}));
-      EXPECT_FALSE(on[at(pm.gate)] && on[at(ald)]);
-      EXPECT_EQ(interlocks.blockedBy(pm.gate), 5);
+      InterlockInputs in = safeInputs();
+      ASSERT_TRUE(interlocks.apply(in, request({pm.gate}))[at(pm.gate)]);
+      in.closed[at(pm.gate)] = false;
+      for (int scan = 0; scan < 5; ++scan) {
+        const OutputBits on = interlocks.apply(in, request({pm.gate, ald}));
+        EXPECT_TRUE(on[at(pm.gate)]);
+        EXPECT_FALSE(on[at(ald)]);
+        EXPECT_EQ(interlocks.blockedBy(ald), 5);
+        EXPECT_EQ(interlocks.blockedBy(pm.gate), 0);
+      }
     }
   }
+}
+// A table may guard one side only. Even then the two are never on together.
+TEST(PLC03, OneWayRuleGivesWayToTheOtherOutput) {
+  InterlockTable table;
+  table.rules.push_back({.id = 90,
+                         .output = Output::Pm1Gate,
+                         .closed = {Output::Pm1Ald1},
+                         .below = std::nullopt,
+                         .notAbove = std::nullopt});
+  table.rules.push_back({.id = 91,
+                         .output = Output::Pm1Ald1,
+                         .closed = {},
+                         .below = InterlockRule::Below{.value = Analog::Pm1Torr, .limit = 1.0},
+                         .notAbove = std::nullopt});
+  Interlocks interlocks(table);
+  ASSERT_TRUE(interlocks.apply(safeInputs(), request({Output::Pm1Gate}))[at(Output::Pm1Gate)]);
+  EXPECT_EQ(interlocks.apply(safeInputs(), request({Output::Pm1Gate, Output::Pm1Ald1})),
+            request({Output::Pm1Ald1}));
+  EXPECT_EQ(interlocks.blockedBy(Output::Pm1Gate), 90);
 }
 TEST(PLC03, Il07BlocksTmaAndH2oTogether) {
   for (const Pm& pm : kPms) expectNeverTogether(pm.ald1, pm.ald2, 7);
@@ -840,6 +863,18 @@ TEST_F(PLC04, InterlockDuringTheRunGoesToTheSafeState) {
   steps(100);
   EXPECT_TRUE(safe());
   EXPECT_EQ(onScans_[1], 0);
+}
+TEST_F(PLC04, OpenGateStopsTheRunAndStaysOpen) {
+  sensors_.gateClosed = false;
+  write("PM1.Gate.Open", 1);
+  steps(1);
+  run(makeTable(40));
+  steps(100);
+  EXPECT_TRUE(plc_->outputs().gateOpen);
+  EXPECT_TRUE(safe());
+  EXPECT_EQ(state(), PulseState::Aborted);
+  EXPECT_EQ(onScans_[0], 0);
+  EXPECT_EQ(read("PLC.Interlock.LastId"), 5);
 }
 TEST_F(PLC04, UnusableInterlocksStopTheFirstPulse) {
   start(loadInterlocks("no_such_file.yaml"));

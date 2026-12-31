@@ -186,7 +186,7 @@ const OutputBits& Interlocks::apply(const InterlockInputs& in,
   }
   for (std::size_t o = 0; o < kOutputCount; ++o) on_[o] = requested[o] && blockedBy_[o] == 0;
 
-  // IL-05 works one way: an ALD valve may open next to an open gate, and then the gate has to go.
+  // A pair with a rule on one side only is not settled above: the guarded output has to go.
   for (const InterlockRule& rule : rules_) {
     if (!on_[at(rule.output)]) continue;
     if (std::ranges::any_of(rule.closed, [&](Output other) { return on_[at(other)]; })) {
