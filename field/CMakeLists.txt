@@ -3,7 +3,7 @@ target_include_directories(aldex_plant PUBLIC plant/include)
 target_link_libraries(aldex_plant PRIVATE yaml-cpp::yaml-cpp aldex_warnings)
 
 add_library(aldex_plc plc/src/SoftPlc.cpp plc/src/ScanStats.cpp plc/src/FunctionBlocks.cpp
-  plc/src/Interlocks.cpp)
+  plc/src/Interlocks.cpp plc/src/PulseSequencer.cpp)
 target_include_directories(aldex_plc PUBLIC plc/include)
 target_link_libraries(aldex_plc PUBLIC aldex_common aldex_plant
   PRIVATE yaml-cpp::yaml-cpp aldex_warnings)

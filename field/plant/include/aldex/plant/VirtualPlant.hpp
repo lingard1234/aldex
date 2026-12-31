@@ -12,7 +12,8 @@ struct PlantInputs {  // written by the PLC
   double heaterSetC = 25.0;
   bool heaterOn = false;
   bool gateOpen = false;
-  std::array<bool, 2> aldOpen{};  // ALD1 (TMA), ALD2 (H2O)
+  std::array<bool, 2> aldOpen{};    // ALD1 (TMA), ALD2 (H2O)
+  std::array<bool, 2> purgeOpen{};  // N2 carrier A, B. No effect until ChamberModel is wired.
 };
 
 struct PlantOutputs {  // read by the PLC

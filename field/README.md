@@ -21,6 +21,16 @@ Soft PLC는 스캔마다 입력을 한 번 복사하고, 로직을 돌리고, �
 - ALD 밸브는 게이트와 상관없이 열리고, 그때 열려 있던 게이트가 닫힌다. 명세(PLC-IL-05)가 막는 대상이 게이트이기 때문이다.
 - 막은 규칙의 번호는 `PLC.Interlock.LastId`에 남는다.
 
+## ALD 스텝 테이블
+
+PC는 한 사이클의 밸브 순서를 `PM1.Pulse.Table`부터 198워드로 내려 주고 `PM1.Pulse.Start`를 켠다. 그 뒤의 시간은 PLC가 스캔마다 센다. 워드 배치는 [`StepTableWords.hpp`](../common/include/aldex/common/StepTableWords.hpp)에 있다.
+
+- 시작할 때 테이블을 복사하므로, 실행 중에 새 테이블을 받아도 다음 시작부터 쓴다.
+- 체크섬이 다르거나 값이 잘못되면 실행하지 않고 `PM1.Pulse.Alarm`에 이유를 남긴다.
+- 중지 명령이나 ALD 밸브를 막은 인터락이 있으면 같은 스캔에서 ALD 밸브를 닫고 퍼지 밸브를 연다. 다음 시작까지 그대로 둔다.
+- `OpenLead`, `CloseLead`만큼 밸브 명령을 미리 낸다. 첫 펄스도 미리 열 수 있게 전체가 그만큼 늦게 시작한다.
+- 펄스마다 시각과 목표와의 차이를 최근 256개까지 `SoftPlc::pulses()`에 남긴다. PC로 보내는 길은 아직 없다.
+
 ## 플랜트 파라미터
 
 [`plant/pm_v1.yaml`](plant/pm_v1.yaml)에 챔버 3개의 값이 있다. 값의 출처:
