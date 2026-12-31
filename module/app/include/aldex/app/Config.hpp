@@ -5,6 +5,8 @@
 #include <filesystem>
 #include <string>
 
+#include "aldex/plant/TimeMode.hpp"
+
 namespace aldex::app {
 
 struct Config {
@@ -14,7 +16,8 @@ struct Config {
   std::filesystem::path interlocks;
   std::uint16_t commandPort = 0;
   std::uint16_t statePort = 0;
-  int statePeriodMs = 0;
+  int statePeriodMs = 0;  // simulation time
+  plant::TimeSetup time;  // settings after a refused speed, and the warning to log
 };
 
 // No defaults: a missing key, an unusable value or a missing file throws std::runtime_error naming

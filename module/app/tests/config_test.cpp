@@ -15,19 +15,28 @@ using aldex::app::loadConfig;
 
 namespace {
 
-// The message of the exception, or an empty string if the file was accepted.
-std::string errorOf(const std::string& yaml) {
+Config parse(const std::string& yaml) {
   const std::filesystem::path file = std::filesystem::path(::testing::TempDir()) /
                                      ("aldex_config_" + std::to_string(::getpid()) + ".yml");
   std::ofstream(file) << yaml;
-  std::string error;
   try {
-    (void)loadConfig(file);
-  } catch (const std::runtime_error& e) {
-    error = e.what();
+    Config config = loadConfig(file);
+    std::filesystem::remove(file);
+    return config;
+  } catch (...) {
+    std::filesystem::remove(file);
+    throw;
   }
-  std::filesystem::remove(file);
-  return error;
+}
+
+// The message of the exception, or an empty string if the file was accepted.
+std::string errorOf(const std::string& yaml) {
+  try {
+    (void)parse(yaml);
+    return "";
+  } catch (const std::runtime_error& e) {
+    return e.what();
+  }
 }
 
 }  // namespace
@@ -46,7 +55,8 @@ TEST(Config, RepositoryConfigIsValid) {
 TEST(Config, ErrorNamesTheKey) {
   const std::string good =
       "module: {io_map: a.csv, timing_profile: t.yaml, recipe: r, interlocks: b.yaml, "
-      "command_port: 1, state_port: 2, state_period_ms: 100}";
+      "command_port: 1, state_port: 2, state_period_ms: 100, "
+      "time_mode: virtual, speed: 10, seed: 42}";
   EXPECT_EQ(errorOf(good), "");
   const auto replaced = [&](const std::string& from, const std::string& to) {
     std::string yaml = good;
@@ -69,6 +79,33 @@ TEST(Config, ErrorNamesTheKey) {
   }
   EXPECT_EQ(replaced("100", "10"), "");
   EXPECT_NE(errorOf("ctc: {}").find("section module"), std::string::npos);
+}
+
+// PLT-04. A refused speed is a warning, a value that means nothing stops the start.
+TEST(Config, TimeSettings) {
+  const std::string head =
+      "module: {io_map: a.csv, timing_profile: t.yaml, recipe: r, interlocks: b.yaml, "
+      "command_port: 1, state_port: 2, state_period_ms: 100, ";
+  const Config fast = parse(head + "time_mode: virtual, speed: 100, seed: 18446744073709551615}");
+  EXPECT_EQ(fast.time.settings.mode, aldex::plant::TimeMode::Virtual);
+  EXPECT_EQ(fast.time.settings.speed, 100);
+  EXPECT_EQ(fast.time.settings.seed, 18'446'744'073'709'551'615U);
+  EXPECT_EQ(fast.time.warning, "");
+
+  const Config refused = parse(head + "time_mode: realtime, speed: 10, seed: 42}");
+  EXPECT_EQ(refused.time.settings.mode, aldex::plant::TimeMode::Realtime);
+  EXPECT_EQ(refused.time.settings.speed, 1);
+  EXPECT_NE(refused.time.warning, "");
+
+  const auto names = [&](const std::string& time, const std::string& key) {
+    EXPECT_NE(errorOf(head + time + "}").find(key), std::string::npos) << time;
+  };
+  names("time_mode: fast, speed: 1, seed: 42", "module.time_mode");
+  names("speed: 1, seed: 42", "module.time_mode is missing");
+  names("time_mode: virtual, seed: 42", "module.speed is missing");
+  names("time_mode: virtual, speed: 7, seed: 42", "module.speed");
+  names("time_mode: virtual, speed: 1", "module.seed is missing");
+  names("time_mode: virtual, speed: 1, seed: -1", "module.seed");
 }
 
 TEST(Config, MissingFileThrows) {

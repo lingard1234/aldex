@@ -16,10 +16,11 @@
 | 주차 | 대상 (기능 ID) | 파일 | 개수 |
 | --- | --- | --- | --- |
 | W1 | PM 상태 머신 무작위 명령 (PMC 명세 2장) | [`pm_random_test.cpp`](../module/pmc/tests/pm_random_test.cpp) | 1 (구현) |
-| W2 | 물리 모델, 시간 모드, 고장 주입 (PLT-01, 02, 04~06) | [`plant_plan_test.cpp`](../field/plant/tests/plant_plan_test.cpp) | 34 (28 구현) |
+| W2 | 물리 모델, 고장 주입 (PLT-01, 02, 05, 06) | [`plant_plan_test.cpp`](../field/plant/tests/plant_plan_test.cpp) | 31 (28 구현) |
+| W2 | 가상 시간, 배속, 로그 헤더 (PLT-04의 1, 3, 4) | [`time_mode_test.cpp`](../field/plc/tests/time_mode_test.cpp) | 6 (구현) |
 | W2 | 레시피 변환과 실행 (PMC-01) | [`recipe_test.cpp`](../module/pmc/tests/recipe_test.cpp), [`recipe_run_test.cpp`](../module/app/tests/recipe_run_test.cpp) | 27 (구현) |
 | W2~W4 | PC와 PLC 통신 (PIF-01~05) | [`plc_interface_plan_test.cpp`](../module/pmc/tests/plc_interface_plan_test.cpp) | 27 |
-| W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 64 (49 구현) |
+| W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 67 (52 구현) |
 | W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp) | 22 |
 | W3~W5 | 장애 반응 시간 (E17) | [`fault_response_plan_test.cpp`](../module/app/tests/fault_response_plan_test.cpp) | 6 |
 | W5 | 로봇, 로드락 (TMC-02, 03) | [`tmc_test.cpp`](../module/tmc/tests/tmc_test.cpp) | 26 (구현) |
@@ -93,6 +94,7 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 - CTC가 끊기면 Module은 현재 웨이퍼를 끝까지 처리하고, 다시 연결될 때까지 새 공정을 시작하지 않습니다. PMC와 PLC의 인터락은 계속 동작합니다.
 - 히터 PID(PLC-05)를 로드맵의 W10에서 W3으로 당깁니다. 자동 튜닝(PMC-03)은 W10 그대로입니다.
 - ALD, SEASON, MONITOR 중에 PLC가 펄스를 스스로 멈추면(인터락이 막았거나 테이블을 거부함) 알람 `PM-PLS-01`을 냅니다. ALD의 웨이퍼는 POST와 PUMP를 거쳐 PARTIAL로 끝내고, 반출한 뒤 DISABLED로 갑니다. SEASON과 MONITOR는 바로 DISABLED로 갑니다. PMC 명세 4.3에는 아직 이 코드가 없습니다.
+- PLC-IL-05는 챔버 게이트가 열려 있을 때 ALD 밸브도 막습니다. PMC 명세 5.1에는 게이트를 막는 것만 있습니다.
 
 명세서에 없어서 테스트를 만들지 않은 것:
 
@@ -108,5 +110,5 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 | 같은 알람 반복 | PMC 명세 4.2는 활성 중이면 횟수만 증가, ALM-01은 1초 안의 반복만 묶음 | PMC 명세 |
 | 알람 등급 | PMC 명세는 3개(ALARM, WARNING, INFO), ALM-01은 Fault까지 4개 | PMC는 3개, CTC는 4개 |
 | 하드 인터락 위치 | PLC-01은 스캔의 첫 작업, PLC-03은 출력 직전 | 출력 직전 |
-| 하드 인터락 개수 | PLC-03은 15개 이상, PMC 명세 5.1에 적힌 것은 6개 | 적힌 6개 (장비별로 풀면 표에 23줄) |
+| 하드 인터락 개수 | PLC-03은 15개 이상, PMC 명세 5.1에 적힌 것은 6개 | 적힌 6개 (장비별로 풀면 표에 29줄) |
 | 레시피 스텝 수 | 로드맵은 9스텝, 스텝 목록은 명세에 없음 | 한 사이클 4스텝 순서만 확인 |
