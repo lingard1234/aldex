@@ -83,6 +83,7 @@ Alarm PMStateMachine::onTickMs(int dtMs, const Context& ctx) {
   stateMs_ = addSaturated(stateMs_, dtMs);
 
   if (const Alarm a = checkHeater(ctx); a != Alarm::None) return a;
+  if (const Alarm a = checkPulses(ctx); a != Alarm::None) return a;
 
   switch (s_) {
     case PMState::Idle: return tickIdle(dtMs, ctx);
@@ -170,6 +171,17 @@ Alarm PMStateMachine::checkHeater(const Context& ctx) noexcept {
   if (processing(s_) || s_ == PMState::Done || s_ == PMState::Hold) disablePending_ = true;
   if (s_ == PMState::Heat || s_ == PMState::Stab || s_ == PMState::Ald) abortWafer(ctx);
   return Alarm::HeaterDeviation;
+}
+
+Alarm PMStateMachine::checkPulses(const Context& ctx) noexcept {
+  if (!ctx.pulsesStopped || !outputs().runAldCycles) return Alarm::None;
+  if (s_ == PMState::Ald) {
+    abortWafer(ctx);
+    disablePending_ = true;
+  } else {
+    enter(PMState::Disabled);  // SEASON, MONITOR: only another PM brings it back
+  }
+  return Alarm::PulsesStopped;
 }
 
 Alarm PMStateMachine::tickIdle(int dtMs, const Context& ctx) noexcept {
@@ -334,6 +346,7 @@ std::string_view toString(Alarm a) noexcept {
     case Alarm::MonitorWaferFail: return "PM-MON-02";
     case Alarm::CleanRequired: return "PM-CLN-01";
     case Alarm::UnloadWaitTooLong: return "WT-01";
+    case Alarm::PulsesStopped: return "PM-PLS-01";
   }
   return "?";
 }

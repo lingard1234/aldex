@@ -8,13 +8,17 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <utility>
 
+#include "aldex/common/SimDriver.hpp"
+#include "aldex/common/StepTableWords.hpp"
 #include "aldex/pmc/PMStateMachine.hpp"
 #include "aldex/pmc/Recipe.hpp"
 #include "aldex/pmc/RecipeExecutor.hpp"
+#include "aldex/pmc/TagService.hpp"
 
 using namespace aldex::common;
 using namespace aldex::pmc;
@@ -34,6 +38,22 @@ RecipeError errorWithTime(double timeMs) {
   r.aldSteps[1].timeMs = timeMs;
   return convertRecipe(r).error;
 }
+
+// Registers that nobody executes: enough for what the executor writes.
+struct FakePlc {
+  FakePlc() {
+    std::ifstream csv(ALDEX_IO_MAP_CSV);
+    io = loadIoMap(csv);
+    EXPECT_TRUE(io.ok());
+    driver = std::make_unique<SimDriver>(*memory);
+    tags = std::make_unique<TagService>(io.map, *driver);
+    EXPECT_EQ(driver->connect(), PlcStatus::Ok);
+  }
+  IoMapResult io;
+  std::unique_ptr<PlcMemory> memory = std::make_unique<PlcMemory>();
+  std::unique_ptr<SimDriver> driver;
+  std::unique_ptr<TagService> tags;
+};
 
 }  // namespace
 
@@ -186,7 +206,8 @@ TEST(PMC01, ProfileErrorNamesTheKey) {
 
 // RecipeExecutor. Times from the PMC spec, section 2.2
 TEST(RecipeExecutor, OneCycleRunsTmaPurgeH2oPurge) {
-  RecipeExecutor executor;
+  const FakePlc plc;
+  RecipeExecutor executor("PM1", *plc.tags);
   executor.load(convertRecipe({}).recipe.table);
   struct Edge {
     std::int64_t startMs;
@@ -211,24 +232,43 @@ TEST(RecipeExecutor, OneCycleRunsTmaPurgeH2oPurge) {
 TEST(RecipeExecutor, RepeatsTheCycle40Times) {
   constexpr int kTickMs = 10;
   const ConvertedRecipe recipe = convertRecipe({}).recipe;
-  RecipeExecutor executor;
+  const FakePlc plc;
+  RecipeExecutor executor("PM1", *plc.tags);
   executor.load(recipe.table);
   PMStateMachine machine(recipe.params);
   machine.forceState(PMState::Ald);
   Context ctx{.waferInside = true};
   int elapsedMs = 0;
   while (machine.state() == PMState::Ald && elapsedMs < 100'000) {
-    executor.tick(kTickMs);
     elapsedMs += kTickMs;
-    ctx.cyclesDone = executor.position().cyclesDone;
+    ctx.cyclesDone = executor.stepAt(elapsedMs).cyclesDone;
     machine.onTickMs(kTickMs, ctx);
   }
   EXPECT_EQ(machine.state(), PMState::Post);
   EXPECT_EQ(machine.waferCycles(), 40);
   EXPECT_EQ(elapsedMs, 40 * 1700);
-
-  executor.restart();
-  EXPECT_EQ(executor.position().cyclesDone, 0);
+}
+TEST(RecipeExecutor, StartDownloadsTheTableForTheseCycles) {
+  const FakePlc plc;
+  RecipeExecutor executor("PM1", *plc.tags);
+  executor.load(convertRecipe({}).recipe.table);
+  executor.start(20);
+  const auto words = plc.memory->words().subspan(3000).first<kStepTableWords>();
+  const StepTable received = fromWords(words);
+  EXPECT_EQ(received.cycles, 20);
+  EXPECT_EQ(received.stepCount, 4);
+  EXPECT_EQ(received.checksum, stepTableChecksum(received));
+  EXPECT_FALSE(executor.failed());
+}
+TEST(RecipeExecutor, LostDownloadIsAFailure) {
+  const FakePlc plc;
+  RecipeExecutor executor("PM1", *plc.tags);
+  executor.load(convertRecipe({}).recipe.table);
+  plc.driver->setReachable(false);
+  executor.start(40);
+  EXPECT_TRUE(executor.failed());
+  executor.stop();
+  EXPECT_FALSE(executor.failed());
 }
 // The recipe's own minimum and maximum, not the defaults of the state machine.
 TEST(RecipeExecutor, MinimumTimeAndTimeoutAreSeparate) {

@@ -286,3 +286,25 @@ TEST(TransitionTimer, DoesNotOverflowInALongIdle) {
 }
 
 }  // namespace
+
+// Not in the spec yet, see docs/test-plan.md: an interlock or a refused table ended the pulses.
+TEST_F(Transition, PulsesStoppedByThePlcDisableThePm) {
+  for (const PMState state : {PMState::Ald, PMState::Season, PMState::Monitor}) {
+    PMStateMachine machine;
+    machine.forceState(state);
+    Context c{.waferInside = true, .cyclesDone = 7};
+    EXPECT_EQ(machine.onTickMs(10, c), Alarm::None);
+    c.pulsesStopped = true;
+    EXPECT_EQ(machine.onTickMs(10, c), Alarm::PulsesStopped);
+    if (state == PMState::Ald) {
+      EXPECT_EQ(machine.state(), PMState::Post);
+      EXPECT_EQ(machine.waferResult(), WaferResult::Partial);
+      EXPECT_EQ(machine.waferCycles(), 7);
+      EXPECT_TRUE(machine.disablePending());
+    } else {
+      EXPECT_EQ(machine.state(), PMState::Disabled);
+    }
+    EXPECT_EQ(machine.onTickMs(10, c), Alarm::None);  // once per stop
+  }
+  EXPECT_EQ(toString(Alarm::PulsesStopped), "PM-PLS-01");
+}
