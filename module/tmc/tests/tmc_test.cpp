@@ -264,6 +264,18 @@ TEST(TMC02, RecordsTheTimeOfEachStep) {
   EXPECT_EQ(robot.totalMs(), 0);
 }
 
+TEST(TMC02, StuckMotionTimeDoesNotOverflow) {
+  WaferRobot robot;
+  RobotInputs in = kPickReady;
+  ASSERT_TRUE(robot.pick(kPm1, in).accepted);
+  constexpr int kMax = std::numeric_limits<int>::max();
+  (void)robot.onTickMs(kMax, in);
+  (void)finishStep(robot, in);
+  (void)finishStep(robot, in);
+  EXPECT_EQ(robot.stepMs()[0], kMax);
+  EXPECT_EQ(robot.totalMs(), kMax);
+}
+
 // TMC-03 load lock
 TEST(TMC03, PumpNeedsTheAtmosphereDoorClosed) {
   LoadLock ll;
