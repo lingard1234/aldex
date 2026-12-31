@@ -1,7 +1,7 @@
 # 제어 주기와 물리 응답 시간의 기준. 값을 고른 이유는 docs/timing-model.md에 있다.
 # source: DATASHEET(제조사 자료), REFERENCE(논문이나 공개 문서), DERIVED(계산), ASSUMPTION(가정이나 설계 목표)
 # DATASHEET와 REFERENCE에는 직접 확인한 원문 주소(url)를 적는다.
-# 지금은 테스트가 코드의 주기와 같은지 확인하는 데만 쓴다. 밸브는 PLT-02, 레시피는 PMC-01이 읽는다.
+# cycles는 테스트가 코드의 주기와 같은지 확인한다. valves는 플랜트 모델(PLT-02)이 읽고, recipes는 PMC-01이 읽을 예정이다.
 cycles:
   plant_step: { ms: 0.1, source: ASSUMPTION }
   plc_scan: { ms: 1, source: ASSUMPTION }
