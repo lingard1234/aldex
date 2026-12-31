@@ -129,6 +129,19 @@ TEST_F(RecipeRun, LoadedRecipeDecidesTimesAndCycles) {
   EXPECT_EQ(pm.snapshot().waferCycles, 5);
 }
 
+// 4 ms cycles: ticks see 2, 5, 7 cycles, but the wafer gets the 6 that were asked for.
+TEST_F(RecipeRun, CycleShorterThanATickIsNotOvercounted) {
+  pmc::PMCController& pm = pm_->pm;
+  pmc::ProcessRecipe recipe;
+  recipe.aldSteps = pmc::ProcessRecipe::aldCycle(1.0, 1.0, 1.0, 1.0);
+  recipe.cycles = 6;
+  ASSERT_TRUE(pm.loadRecipe(pmc::convertRecipe(recipe).recipe));
+  pm.setWaferInside(true);
+  ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
+  ASSERT_NE(pm_->runUntil(PMState::Post, 60'000), -1);
+  EXPECT_EQ(pm.snapshot().waferCycles, 6);
+}
+
 // RCP-01: a recipe that is running does not change.
 TEST_F(RecipeRun, RecipeIsNotReplacedWhileAWaferRuns) {
   pmc::PMCController& pm = pm_->pm;
