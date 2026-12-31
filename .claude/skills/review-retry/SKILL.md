@@ -54,9 +54,9 @@ gh api --paginate "$R/issues/$PR/comments?per_page=100" --jq '.[] | select(.user
 ```bash
 # 열린 PR의 예약 시각
 gh api "$R/pulls?state=open&per_page=100" --jq '.[] | select(.user.login=="lingard1234") | [.number, .draft, ((.body // "") | [scan("리뷰 대기: [^\\n]*")] | first)] | @tsv'
-# 최근 PR 10개의 마지막 리뷰 시각. 닫힌 PR의 리뷰도 횟수에 들어간다
+# 최근 PR 10개의 마지막 리뷰 시각. 닫힌 PR의 리뷰도 횟수에 들어간다. 본문이 빈 것은 스레드 답글이라 뺀다
 for n in $(gh api "$R/pulls?state=all&sort=updated&direction=desc&per_page=10" --jq '.[].number'); do
-  gh api --paginate "$R/pulls/$n/reviews?per_page=100" --jq ".[] | select(.user.login==\"coderabbitai[bot]\") | [$n, .submitted_at] | @tsv" | tail -1
+  gh api --paginate "$R/pulls/$n/reviews?per_page=100" --jq ".[] | select(.user.login==\"coderabbitai[bot]\" and .body != \"\") | [$n, .submitted_at] | @tsv" | tail -1
 done
 ```
 
