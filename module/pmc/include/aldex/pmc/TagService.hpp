@@ -29,6 +29,9 @@ public:
   // A block of D registers from the address of the tag on, in one request. The image is not
   // changed: the PC only writes such blocks and never reads them back.
   [[nodiscard]] bool writeWords(std::string_view tag, std::span<const std::uint16_t> words);
+  // The image reads 0 until the next successful poll. For values that belong to something that is
+  // over. The PLC is not written.
+  void forget(std::string_view tag);
 
 private:
   const common::IoMap& map_;

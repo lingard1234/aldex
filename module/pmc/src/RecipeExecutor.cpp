@@ -35,6 +35,9 @@ void RecipeExecutor::start(int cycles) {
   table.checksum = common::stepTableChecksum(table);
   started_ = true;
   stopped_ = false;
+  // If the next poll fails, the result of the last run must not pass for this one.
+  tags_.forget(stateTag_);
+  tags_.forget(cycleTag_);
   // Start goes last: the PLC reads the table when it sees the edge.
   writeFailed_ = !tags_.writeWords(tableTag_, common::toWords(table)) ||
                  !tags_.write(abortTag_, 0.0) || !tags_.write(startTag_, 1.0);

@@ -29,20 +29,26 @@ struct Pm {
     EXPECT_EQ(driver.connect(), common::PlcStatus::Ok);
   }
 
-  // writesLost: the connection drops after the poll and is back before the next tick.
-  void tick(bool writesLost = false) {
+  // What a dropped connection costs this tick. It is back before the next one.
+  enum class Lost { None, Poll, Writes };
+
+  void tick(Lost lost = Lost::None) {
     for (int scan = 0; scan < 10; ++scan) {
       for (int step = 0; step < 10; ++step) plant.step();
       plc.scan(plant);
       watchValves();
     }
-    EXPECT_EQ(tags.poll(), common::PlcStatus::Ok);
-    if (writesLost) driver.setReachable(false);
+    if (lost == Lost::Poll) driver.setReachable(false);
+    EXPECT_EQ(tags.poll() == common::PlcStatus::Ok, lost != Lost::Poll);
+    if (lost == Lost::Poll) reconnect();
+    if (lost == Lost::Writes) driver.setReachable(false);
     pm.tick(10);
-    if (writesLost) {
-      driver.setReachable(true);
-      EXPECT_EQ(driver.connect(), common::PlcStatus::Ok);
-    }
+    if (lost == Lost::Writes) reconnect();
+  }
+
+  void reconnect() {
+    driver.setReachable(true);
+    EXPECT_EQ(driver.connect(), common::PlcStatus::Ok);
   }
 
   // Ticks until the state is reached. Returns the simulated time, or -1 after maxMs.
@@ -244,8 +250,26 @@ TEST_F(RecipeRun, LostStopIsRepeatedBeforeTheNextStart) {
   ASSERT_NE(pm_->runUntil(PMState::Season, 60'000), -1);
   for (int ms = 0; ms < 34'000 + kHandoverMs - 10; ms += 10) pm_->tick();
   ASSERT_EQ(pm.snapshot().state, PMState::Season);
-  pm_->tick(true);  // loses the stop between the two runs
+  pm_->tick(Pm::Lost::Writes);  // loses the stop between the two runs
   ASSERT_EQ(pm.snapshot().state, PMState::Monitor);
   for (int ms = 0; ms < 70'000; ms += 10) pm_->tick();
   EXPECT_EQ(pm_->pulses, (std::array{60, 60}));
+}
+
+// Until the first poll after the start, the tags still hold the 40 cycles of the wafer before.
+TEST_F(RecipeRun, LostPollAfterTheStartDoesNotEndTheWafer) {
+  pmc::PMCController& pm = pm_->pm;
+  pm.setWaferInside(true);
+  ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
+  ASSERT_NE(pm_->runUntil(PMState::Done, 200'000), -1);
+  pm.setWaferInside(false);
+  pm_->tick();
+  pm.setWaferInside(true);
+  ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
+  ASSERT_NE(pm_->runUntil(PMState::Ald, 60'000), -1);
+  pm_->tick();  // starts the pulses
+  pm_->tick(Pm::Lost::Poll);
+  EXPECT_EQ(pm.snapshot().state, PMState::Ald);
+  ASSERT_NE(pm_->runUntil(PMState::Post, 200'000), -1);
+  EXPECT_EQ(pm_->pulses, (std::array{80, 80}));
 }

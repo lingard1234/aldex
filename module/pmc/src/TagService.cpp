@@ -50,4 +50,8 @@ bool TagService::writeWords(std::string_view name, std::span<const std::uint16_t
   return driver_.writeWords(tag.area, tag.addr, words) == PlcStatus::Ok;
 }
 
+void TagService::forget(std::string_view name) {
+  (void)common::storeTag(image_, map_.at(name), 0.0);  // 0 fits every type
+}
+
 }  // namespace aldex::pmc
