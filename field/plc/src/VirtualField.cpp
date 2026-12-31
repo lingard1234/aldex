@@ -8,7 +8,7 @@ VirtualField::VirtualField(const common::IoMap& map, InterlockTable interlocks)
     : plc_(map, std::move(interlocks)) {}
 
 void VirtualField::scan() {
-  plant_.step();
+  for (int step = 0; step < kStepsPerScan; ++step) plant_.step();
   plc_.scan(plant_);
 }
 
