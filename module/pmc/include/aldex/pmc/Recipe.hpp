@@ -41,7 +41,7 @@ enum class RecipeError {
   TooManySteps,  // more than StepTable::kMaxSteps
   BadTime,       // rounds to 0, negative, not a number or too long; or a maximum below its minimum
   ForbiddenValves,  // TMA and H2O in one step
-  BadCycles,
+  BadCycles,        // below 1 or above 32767
 };
 
 struct ConvertedRecipe {

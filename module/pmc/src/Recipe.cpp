@@ -12,6 +12,8 @@ namespace aldex::pmc {
 namespace {
 
 constexpr int kMaxMs = std::numeric_limits<int>::max();
+// The PLC counts cycles in a signed 16-bit register (PLC-04).
+constexpr int kMaxCycles = std::numeric_limits<std::int16_t>::max();
 
 // Whole milliseconds, or empty if the PLC and the 10 ms tick cannot run the time. Adds the rounding
 // error to errorMs.
@@ -66,7 +68,7 @@ RecipeError convertSlowSteps(const ProcessRecipe& recipe, ConvertedRecipe& out) 
 RecipeError convertAldSteps(const ProcessRecipe& recipe, ConvertedRecipe& out) {
   if (recipe.aldSteps.empty()) return RecipeError::NoSteps;
   if (recipe.aldSteps.size() > common::StepTable::kMaxSteps) return RecipeError::TooManySteps;
-  if (recipe.cycles < 1) return RecipeError::BadCycles;
+  if (recipe.cycles < 1 || recipe.cycles > kMaxCycles) return RecipeError::BadCycles;
 
   std::int64_t cycleMs = 0;
   for (std::size_t i = 0; i < recipe.aldSteps.size(); ++i) {

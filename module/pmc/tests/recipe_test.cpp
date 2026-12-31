@@ -91,12 +91,16 @@ TEST(PMC01, MoreThan64StepsIsRejected) {
   EXPECT_EQ(convertRecipe(withSteps(65)).error, RecipeError::TooManySteps);
   EXPECT_EQ(convertRecipe(withSteps(0)).error, RecipeError::NoSteps);
 }
-TEST(PMC01, NonPositiveCycleCountIsRejected) {
+TEST(PMC01, CycleCountOutsideThePlcRangeIsRejected) {
   ProcessRecipe r;
   r.cycles = 0;
   EXPECT_EQ(convertRecipe(r).error, RecipeError::BadCycles);
   r.cycles = 1;
   EXPECT_TRUE(convertRecipe(r).ok());
+  r.cycles = 32'767;  // the PLC counts in a signed 16-bit register
+  EXPECT_TRUE(convertRecipe(r).ok());
+  r.cycles = 32'768;
+  EXPECT_EQ(convertRecipe(r).error, RecipeError::BadCycles);
 }
 TEST(PMC01, SameRecipeGivesSameHash) {
   const std::uint64_t hash = convertRecipe({}).recipe.hash;
