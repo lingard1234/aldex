@@ -46,12 +46,13 @@ struct ChamberParams {
 [[nodiscard]] ChamberParams loadChamberParams(const std::filesystem::path& pmFile,
                                               const std::filesystem::path& timingFile);
 
-// A valve that follows its command after a delay of its own.
+// A valve that follows its command after a delay of its own, rounded to whole 0.1 ms steps (at
+// least one).
 class Valve {
 public:
   Valve(const ValveParams& params, std::mt19937_64& rng);
 
-  // One 0.1 ms step. A command shorter than the delay does not move the valve.
+  // One 0.1 ms step. A command shorter than the rounded delay does not move the valve.
   void step(bool openCommand) noexcept;
 
   // The limit switches: open while gas can pass, closed otherwise.

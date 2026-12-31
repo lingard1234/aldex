@@ -191,7 +191,8 @@ void ChamberModel::step(const ChamberInputs& in) noexcept {
   const double pumpedLPerS =
       in.pumpOn ? conductance(params_.conductance, limited(in.throttlePct, 100.0)) : 0.0;
   const double netTorrLPerS = inflowSccm * kTorrLPerSPerSccm - pumpedLPerS * pressureTorr_;
-  pressureTorr_ += kStepS * netTorrLPerS / params_.volumeL;
+  // The step cannot remove more gas than there is; only rounding could go below 0.
+  pressureTorr_ = std::max(0.0, pressureTorr_ + kStepS * netTorrLPerS / params_.volumeL);
 
   for (std::size_t i = 0; i < mfcs_.size(); ++i) {
     mfcs_[i].step(in.mfcSetSccm[i]);

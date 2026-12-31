@@ -469,14 +469,34 @@ TEST(PLT02, GasWithoutPumpRaisesOverPressure) {
 }
 
 TEST(PLT02, NanThrottleCountsAsClosed) {
-  ChamberModel chamber(exactChamber(), 1);
+  const ChamberParams p = exactChamber();
+  ChamberModel closed(p, 1);
+  ChamberModel broken(p, 1);
   ChamberInputs in = processGas(38.0);
-  run(chamber, 6000.0, in);
+  run(closed, 6000.0, in);
+  run(broken, 6000.0, in);
+  in.throttlePct = 0.0;
+  run(closed, 10.0, in);
   in.throttlePct = std::numeric_limits<double>::quiet_NaN();
-  const double before = chamber.pressureTorr();
-  run(chamber, 10.0, in);
-  EXPECT_TRUE(std::isfinite(chamber.pressureTorr()));
-  EXPECT_GT(chamber.pressureTorr(), before);
+  run(broken, 10.0, in);
+  EXPECT_EQ(broken.pressureTorr(), closed.pressureTorr());
+}
+
+TEST(PLT02, PressureNeverGoesBelowZero) {
+  // The pump takes almost all gas in one step, so rounding alone could leave less than nothing.
+  ChamberParams p = exactChamber();
+  p.volumeL = 0.16703943814807903;
+  p.conductance = {{.openingPct = 0.0, .litersPerS = 0.0},
+                   {.openingPct = 100.0, .litersPerS = 1670.3943814807901}};
+  p.pulseSccm = {16571.137241496064, 0.0};
+  p.valve = {.openMs = 0.1, .closeMs = 0.1, .spreadMs = 0.0};
+  ChamberModel chamber(p, 1);
+  run(chamber, 1.5, {.aldOpen = {true, false}});
+  run(chamber, 0.1, {});
+  EXPECT_GT(chamber.pressureTorr(), 1.0);
+  run(chamber, 0.1, {.throttlePct = 100.0, .pumpOn = true});
+  EXPECT_GE(chamber.pressureTorr(), 0.0);
+  EXPECT_LT(chamber.pressureTorr(), 1e-9);
 }
 
 TEST(PLT02, ValveProfileIsChosenInTheParameterFile) {
