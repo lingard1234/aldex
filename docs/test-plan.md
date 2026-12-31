@@ -19,7 +19,7 @@
 | W2 | 물리 모델, 시간 모드, 고장 주입 (PLT-01, 02, 04~06) | [`plant_plan_test.cpp`](../field/plant/tests/plant_plan_test.cpp) | 34 (28 구현) |
 | W2 | 레시피 변환과 실행 (PMC-01) | [`recipe_test.cpp`](../module/pmc/tests/recipe_test.cpp), [`recipe_run_test.cpp`](../module/app/tests/recipe_run_test.cpp) | 24 (구현) |
 | W2~W4 | PC와 PLC 통신 (PIF-01~05) | [`plc_interface_plan_test.cpp`](../module/pmc/tests/plc_interface_plan_test.cpp) | 27 |
-| W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 42 (4 구현) |
+| W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 54 (34 구현) |
 | W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp) | 22 |
 | W3~W5 | 장애 반응 시간 (E17) | [`fault_response_plan_test.cpp`](../module/app/tests/fault_response_plan_test.cpp) | 6 |
 | W5 | 로봇, 로드락 (TMC-02, 03) | [`tmc_plan_test.cpp`](../module/tmc/tests/tmc_plan_test.cpp) | 7 |
@@ -107,5 +107,5 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 | 같은 알람 반복 | PMC 명세 4.2는 활성 중이면 횟수만 증가, ALM-01은 1초 안의 반복만 묶음 | PMC 명세 |
 | 알람 등급 | PMC 명세는 3개(ALARM, WARNING, INFO), ALM-01은 Fault까지 4개 | PMC는 3개, CTC는 4개 |
 | 하드 인터락 위치 | PLC-01은 스캔의 첫 작업, PLC-03은 출력 직전 | 출력 직전 |
-| 하드 인터락 개수 | PLC-03은 15개 이상, PMC 명세 5.1에 적힌 것은 6개 | 적힌 6개 |
+| 하드 인터락 개수 | PLC-03은 15개 이상, PMC 명세 5.1에 적힌 것은 6개 | 적힌 6개 (장비별로 풀면 표에 23줄) |
 | 레시피 스텝 수 | 로드맵은 9스텝, 스텝 목록은 명세에 없음 | 한 사이클 4스텝 순서만 확인 |

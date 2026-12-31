@@ -8,6 +8,7 @@
 
 #include "aldex/common/SimDriver.hpp"
 #include "aldex/plant/VirtualPlant.hpp"
+#include "aldex/plc/Interlocks.hpp"
 #include "aldex/plc/SoftPlc.hpp"
 #include "aldex/pmc/PMCController.hpp"
 #include "aldex/pmc/Recipe.hpp"
@@ -19,7 +20,10 @@ using pmc::PMState;
 namespace {
 
 struct Pm {
-  explicit Pm(const common::IoMap& map) : plc(map), driver(plc.memory()), tags(map, driver) {
+  explicit Pm(const common::IoMap& map)
+      : plc(map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML)),
+        driver(plc.memory()),
+        tags(map, driver) {
     EXPECT_EQ(driver.connect(), common::PlcStatus::Ok);
   }
 

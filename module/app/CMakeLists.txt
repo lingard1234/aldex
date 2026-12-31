@@ -13,6 +13,7 @@ target_link_libraries(module_app_tests PRIVATE aldex_module_app aldex_testing
   aldex_warnings yaml-cpp::yaml-cpp GTest::gtest_main)
 target_compile_definitions(module_app_tests PRIVATE
   ALDEX_IO_MAP_CSV="${PROJECT_SOURCE_DIR}/common/io_map.csv"
+  ALDEX_INTERLOCKS_YAML="${PROJECT_SOURCE_DIR}/field/plc/interlocks.yaml"
   ALDEX_CONFIG_YML="${PROJECT_SOURCE_DIR}/config/aldex.yml"
   ALDEX_TIMING_PROFILE_YAML="${PROJECT_SOURCE_DIR}/config/timing-profile.yaml")
 gtest_discover_tests(module_app_tests)

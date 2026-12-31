@@ -4,3 +4,6 @@ PM1.Heater.TempSV,D,2000,INT16,0.1 ℃,W,히터 온도 설정값
 PM1.Chamber.Pressure,D,1010,REAL32,Torr,R,챔버 압력
 PM1.Gate.Closed,X,20,BIT,-,R,게이트 닫힘 센서
 PM1.Valve.ALD1.Open,M,100,BIT,-,W,ALD 밸브 1 열기
+PM1.Valve.ALD2.Open,M,101,BIT,-,W,ALD 밸브 2 열기
+PM1.Gate.Open,M,110,BIT,-,W,게이트 열기
+PLC.Interlock.LastId,D,1100,INT16,-,R,마지막으로 출력을 막은 하드 인터락 번호 (5는 PLC-IL-05. 0은 막은 적 없음. -1은 인터락 표 오류)

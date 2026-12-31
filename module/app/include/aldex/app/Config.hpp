@@ -11,6 +11,7 @@ struct Config {
   std::filesystem::path ioMap;
   std::filesystem::path timingProfile;
   std::string recipe;  // name under "recipes" in timingProfile
+  std::filesystem::path interlocks;
   std::uint16_t commandPort = 0;
   std::uint16_t statePort = 0;
   int statePeriodMs = 0;

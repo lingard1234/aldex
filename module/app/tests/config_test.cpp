@@ -39,12 +39,13 @@ TEST(Config, RepositoryConfigIsValid) {
   EXPECT_TRUE(
       aldex::pmc::convertRecipe(aldex::pmc::loadProcessRecipe(config.timingProfile, config.recipe))
           .ok());
+  EXPECT_TRUE(std::filesystem::exists(config.interlocks)) << config.interlocks;
   EXPECT_NE(config.commandPort, config.statePort);
 }
 
 TEST(Config, ErrorNamesTheKey) {
   const std::string good =
-      "module: {io_map: a.csv, timing_profile: t.yaml, recipe: r, "
+      "module: {io_map: a.csv, timing_profile: t.yaml, recipe: r, interlocks: b.yaml, "
       "command_port: 1, state_port: 2, state_period_ms: 100}";
   EXPECT_EQ(errorOf(good), "");
   const auto replaced = [&](const std::string& from, const std::string& to) {
@@ -52,6 +53,8 @@ TEST(Config, ErrorNamesTheKey) {
     return errorOf(yaml.replace(yaml.find(from), from.size(), to));
   };
   EXPECT_NE(replaced("state_port: 2", "x: 2").find("module.state_port is missing"),
+            std::string::npos);
+  EXPECT_NE(replaced("interlocks: b.yaml", "x: 1").find("module.interlocks is missing"),
             std::string::npos);
   EXPECT_NE(replaced("command_port: 1", "command_port: 70000").find("module.command_port"),
             std::string::npos);
