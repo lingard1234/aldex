@@ -73,4 +73,4 @@ stateDiagram-v2
 | 3. 반응물 펄스 | H2O | 50 ms |
 | 4. 퍼지 | N2 | 1000 ms |
 
-사이클 앞뒤의 승온, 안정화, 배기 시간은 [`PmParams`](../module/pmc/include/aldex/pmc/PMStateMachine.hpp)에 있습니다. 시연용으로 줄인 값이며 실제 장비보다 짧습니다.
+사이클 앞뒤의 승온, 안정화, 배기 시간은 [`ProcessRecipe`](../module/pmc/include/aldex/pmc/Recipe.hpp)에 있습니다. 시연용으로 줄인 값이며 실제 장비보다 짧습니다.

@@ -60,6 +60,9 @@ public:
   PMStateMachine() = default;
   explicit PMStateMachine(const PmParams& params) : p_(params) {}
 
+  // Between wafers only: the times of the current state would change while it runs.
+  void setParams(const PmParams& params) noexcept { p_ = params; }
+
   // Spec 2.3: command x state table. Accepting a command may change the state.
   CmdResult onCommand(Cmd c, const Context& ctx);
 
