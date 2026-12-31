@@ -107,7 +107,7 @@ Alarm PMStateMachine::onTickMs(int dtMs, const Context& ctx) {
         return Alarm::MissingPulse;
       }
       if (ctx.cyclesDone >= p_.aldCycles) {
-        waferCycles_ = ctx.cyclesDone;
+        waferCycles_ = p_.aldCycles;  // one tick can step over the target
         enter(PMState::Post);
       }
       return Alarm::None;

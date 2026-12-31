@@ -41,6 +41,8 @@ ctest --test-dir build -R Acceptance --output-on-failure
 | 키 | 뜻 |
 | --- | --- |
 | `module.io_map` | PLC 태그 목록. 설정 파일 기준 경로 |
+| `module.timing_profile` | 밸브와 레시피 프로파일이 있는 파일. 설정 파일 기준 경로 |
+| `module.recipe` | 쓸 레시피 이름. `fast_simulation`이나 `reference_ald` |
 | `module.interlocks` | 하드 인터락 표([`interlocks.yaml`](../field/plc/interlocks.yaml)). 설정 파일 기준 경로. 표를 못 읽거나 CRC가 다르면 Module은 켜지지만 게이트, ALD 밸브, 히터가 모두 꺼진 채로 있다 |
 | `module.command_port`, `module.state_port` | Module이 여는 포트. CTC도 이 값으로 연결 |
 | `module.state_period_ms` | Module이 CTC로 상태를 보내는 주기 (명세 100 ms) |

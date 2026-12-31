@@ -4,6 +4,8 @@
 #include <string>
 
 #include "aldex/pmc/PMStateMachine.hpp"
+#include "aldex/pmc/Recipe.hpp"
+#include "aldex/pmc/RecipeExecutor.hpp"
 #include "aldex/pmc/TagService.hpp"
 
 namespace aldex::pmc {
@@ -13,6 +15,8 @@ struct PmSnapshot {
   PMState state = PMState::Idle;
   double heaterC = 0.0;
   double chamberTorr = 0.0;
+  WaferResult result = WaferResult::None;  // current or last wafer
+  int waferCycles = 0;                     // set when its ALD ends
 };
 
 class PMCController {
@@ -22,6 +26,11 @@ public:
   PMCController(std::string module, TagService& tags);
 
   CmdResult handle(Cmd c) { return machine_.onCommand(c, ctx_); }
+  // Starts with the default ProcessRecipe. Refused for a recipe that failed to convert, and while a
+  // wafer is processed or a PM is going on, so a running recipe never changes.
+  [[nodiscard]] bool loadRecipe(const ConvertedRecipe& recipe);
+  // From whoever moves the wafers: the TMC (W5).
+  void setWaferInside(bool inside) noexcept { ctx_.waferInside = inside; }
   // Every 10 ms, after TagService::poll().
   void tick(int dtMs);
   [[nodiscard]] PmSnapshot snapshot() const;
@@ -34,6 +43,7 @@ private:
   std::string pressure_;
   std::string gateClosed_;
   PMStateMachine machine_;
+  RecipeExecutor executor_;
   Context ctx_;
 };
 
