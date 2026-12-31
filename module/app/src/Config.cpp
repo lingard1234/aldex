@@ -28,6 +28,22 @@ std::uint16_t readPort(const YAML::Node& section, const std::string& key) {
   return static_cast<std::uint16_t>(port);
 }
 
+plant::TimeSetup readTime(const YAML::Node& section) {
+  const auto mode = read<std::string>(section, "time_mode");
+  if (mode != "virtual" && mode != "realtime") {
+    throw std::runtime_error("module.time_mode must be virtual or realtime");
+  }
+  const plant::TimeSettings requested{
+      .mode = mode == "virtual" ? plant::TimeMode::Virtual : plant::TimeMode::Realtime,
+      .speed = read<int>(section, "speed"),
+      .seed = read<std::uint64_t>(section, "seed")};
+  try {
+    return plant::setUpTime(requested);
+  } catch (const std::invalid_argument& e) {
+    throw std::runtime_error(std::string("module.speed: ") + e.what());
+  }
+}
+
 }  // namespace
 
 Config loadConfig(const std::filesystem::path& file) {
@@ -40,7 +56,8 @@ Config loadConfig(const std::filesystem::path& file) {
                   .interlocks = file.parent_path() / read<std::string>(module, "interlocks"),
                   .commandPort = readPort(module, "command_port"),
                   .statePort = readPort(module, "state_port"),
-                  .statePeriodMs = read<int>(module, "state_period_ms")};
+                  .statePeriodMs = read<int>(module, "state_period_ms"),
+                  .time = readTime(module)};
     if (config.statePeriodMs < ModuleApp::kTickMs ||
         config.statePeriodMs % ModuleApp::kTickMs != 0) {
       throw std::runtime_error("module.state_period_ms must be a multiple of " +
