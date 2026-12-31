@@ -1,4 +1,5 @@
-add_library(aldex_common src/IoMap.cpp src/PlcMemory.cpp src/SimDriver.cpp src/StepTable.cpp)
+add_library(aldex_common src/IoMap.cpp src/PlcMemory.cpp src/SimDriver.cpp src/StepTable.cpp
+  src/StepTableWords.cpp)
 target_include_directories(aldex_common PUBLIC include)
 target_link_libraries(aldex_common PRIVATE aldex_warnings)
 

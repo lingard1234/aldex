@@ -7,3 +7,15 @@ PM1.Valve.ALD1.Open,M,100,BIT,-,W,ALD 밸브 1 열기
 PM1.Valve.ALD2.Open,M,101,BIT,-,W,ALD 밸브 2 열기
 PM1.Gate.Open,M,110,BIT,-,W,게이트 열기
 PLC.Interlock.LastId,D,1100,INT16,-,R,마지막으로 출력을 막은 하드 인터락 번호 (5는 PLC-IL-05. 0은 막은 적 없음. -1은 인터락 표 오류)
+PM1.Pulse.Table,D,3000,INT16,-,W,ALD 스텝 테이블의 첫 워드. 여기부터 198워드 (StepTableWords.hpp)
+PM1.Pulse.Start,M,120,BIT,-,W,스텝 테이블 시작. 0에서 1로 바뀔 때 한 번
+PM1.Pulse.Abort,M,121,BIT,-,W,스텝 테이블 중지. 1인 동안 시작하지 않음
+PM1.Pulse.Done,M,130,BIT,-,R,목표 사이클을 모두 끝냄
+PM1.Pulse.State,D,1200,INT16,-,R,0 대기 1 실행 2 완료 3 중지 4 거부
+PM1.Pulse.Alarm,D,1201,INT16,-,R,0 없음 1 체크섬 불일치 2 잘못된 테이블 3 인터락 차단
+PM1.Pulse.Cycle,D,1202,INT16,-,R,끝난 사이클 수
+PM1.Pulse.Step,D,1203,INT16,-,R,지금 스텝. 0부터
+PM1.Valve.ALD1.OpenLead,D,2100,INT16,ms,W,ALD 밸브 1을 미리 여는 시간 (보정 테이블)
+PM1.Valve.ALD1.CloseLead,D,2101,INT16,ms,W,ALD 밸브 1을 미리 닫는 시간
+PM1.Valve.ALD2.OpenLead,D,2102,INT16,ms,W,ALD 밸브 2를 미리 여는 시간
+PM1.Valve.ALD2.CloseLead,D,2103,INT16,ms,W,ALD 밸브 2를 미리 닫는 시간

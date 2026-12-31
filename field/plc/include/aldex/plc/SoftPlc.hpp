@@ -6,13 +6,15 @@
 #include "aldex/common/PlcMemory.hpp"
 #include "aldex/plant/VirtualPlant.hpp"
 #include "aldex/plc/Interlocks.hpp"
+#include "aldex/plc/PulseSequencer.hpp"
 
 namespace aldex::plc {
 
 class SoftPlc {
 public:
-  // Throws std::invalid_argument if the map lacks a tag the PLC uses. map must outlive the PLC.
-  // A bad interlock table does not throw: the PLC runs with its dangerous outputs off.
+  // Throws std::invalid_argument if the map lacks a tag the PLC uses or the pulse table does not
+  // fit behind its tag. map must outlive the PLC. A bad interlock table does not throw: the PLC
+  // runs with its dangerous outputs off.
   SoftPlc(const common::IoMap& map, InterlockTable interlocks);
 
   // One 1 ms scan: the three steps below, in order.
@@ -27,8 +29,11 @@ public:
 
   // What a PC sees through its driver.
   [[nodiscard]] common::PlcMemory& memory() noexcept { return memory_; }
+  // The pulse log. Not in the PC's registers yet.
+  [[nodiscard]] const PulseSequencer& pulses() const noexcept { return sequencer_; }
 
 private:
+  [[nodiscard]] PulseSequencer::In pulseInputs() const;
   common::PlcMemory memory_;
   const common::IoTag& heaterPv_;
   const common::IoTag& heaterSv_;
@@ -38,8 +43,21 @@ private:
   const common::IoTag& ald1Open_;
   const common::IoTag& ald2Open_;
   const common::IoTag& blockedId_;
+  const common::IoTag& pulseTable_;
+  const common::IoTag& pulseStart_;
+  const common::IoTag& pulseAbort_;
+  const common::IoTag& pulseDone_;
+  const common::IoTag& pulseState_;
+  const common::IoTag& pulseAlarm_;
+  const common::IoTag& pulseCycle_;
+  const common::IoTag& pulseStep_;
+  const common::IoTag& ald1OpenLead_;
+  const common::IoTag& ald1CloseLead_;
+  const common::IoTag& ald2OpenLead_;
+  const common::IoTag& ald2CloseLead_;
 
   InterlockInputs in_;
+  PulseSequencer sequencer_;
   Interlocks interlocks_;
   plant::PlantInputs out_;
 };

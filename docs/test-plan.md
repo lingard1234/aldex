@@ -4,7 +4,7 @@
 
 ## 쓰는 방법
 
-1. 만들 기능의 ID로 테스트를 찾습니다. 예: `ctest --test-dir build -R PLC02`, C#은 `dotnet test ctc/Aldex.Ctc.Tests --filter JobPlanTests`. 이름에 ID가 없는 테스트는 아래 표의 파일에서 찾습니다.
+1. 만들 기능의 ID로 테스트를 찾습니다. 예: `ctest --test-dir build -R PLC02`, C#은 `dotnet test ctc/Aldex.Ctc.Tests --filter JobTests`. 이름에 ID가 없는 테스트는 아래 표의 파일에서 찾습니다.
 2. `ALDEX_PLANNED("W3", "기대 결과")`를 지우고 실제 검증을 씁니다. C#은 `[Fact(Skip = ...)]`에서 `Skip`을, `acceptance_test.cpp`는 `ALDEX_TODO`를 지웁니다.
 3. 실패하는 것을 확인한 뒤 기능을 구현해 통과시킵니다.
 4. 그 기능의 테스트가 모두 켜지면 파일 이름에서 `_plan`(C#은 `Plan`)을 뺍니다. C++은 그 폴더 `CMakeLists.txt`의 파일 이름도 함께 바꿉니다.
@@ -19,11 +19,11 @@
 | W2 | 물리 모델, 시간 모드, 고장 주입 (PLT-01, 02, 04~06) | [`plant_plan_test.cpp`](../field/plant/tests/plant_plan_test.cpp) | 34 (28 구현) |
 | W2 | 레시피 변환과 실행 (PMC-01) | [`recipe_test.cpp`](../module/pmc/tests/recipe_test.cpp), [`recipe_run_test.cpp`](../module/app/tests/recipe_run_test.cpp) | 24 (구현) |
 | W2~W4 | PC와 PLC 통신 (PIF-01~05) | [`plc_interface_plan_test.cpp`](../module/pmc/tests/plc_interface_plan_test.cpp) | 27 |
-| W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 54 (34 구현) |
+| W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 64 (49 구현) |
 | W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp) | 22 |
 | W3~W5 | 장애 반응 시간 (E17) | [`fault_response_plan_test.cpp`](../module/app/tests/fault_response_plan_test.cpp) | 6 |
-| W5 | 로봇, 로드락 (TMC-02, 03) | [`tmc_plan_test.cpp`](../module/tmc/tests/tmc_plan_test.cpp) | 7 |
-| W5 | 잡, 스케줄러, 알람 집계 (JOB-01, 02, SCH-01, 02, ALM-01, 03, SYS-02) | [`ctc/Aldex.Ctc.Tests/`](../ctc/Aldex.Ctc.Tests) | 22 |
+| W5 | 로봇, 로드락 (TMC-02, 03) | [`tmc_test.cpp`](../module/tmc/tests/tmc_test.cpp) | 26 (구현) |
+| W5 | 잡, 스케줄러, 알람 집계 (JOB-01, 02, SCH-01, 02, ALM-01, 03, SYS-02) | [`ctc/Aldex.Ctc.Tests/`](../ctc/Aldex.Ctc.Tests) | 22 (16 구현) |
 | W2 | 주기와 출처 표시 (타이밍 모델) | [`timing_profile_test.cpp`](../module/app/tests/timing_profile_test.cpp) | 2 (구현) |
 | W2~W8 | 장비 전체 시나리오 (TC-01~14) | [`acceptance_test.cpp`](../module/pmc/tests/acceptance_test.cpp) | 14 |
 
