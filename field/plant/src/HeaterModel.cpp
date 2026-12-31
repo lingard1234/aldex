@@ -7,37 +7,14 @@
 #include <stdexcept>
 #include <string>
 
+#include "ParamFile.hpp"
+
 namespace aldex::plant {
 namespace {
 
 constexpr double kStepS = 0.001 / HeaterModel::kStepsPerMs;
 constexpr double kStepsPerHour = 3600.0 / kStepS;
 constexpr int kMaxDeadTimeMs = 60'000;  // bounds the ring buffer
-
-void require(bool ok, const std::string& name, const std::string& rule) {
-  if (!ok) throw std::runtime_error(name + " must be " + rule);
-}
-
-YAML::Node child(const YAML::Node& parent, const std::string& key, const std::string& name) {
-  if (!parent.IsMap() || !parent[key]) throw std::runtime_error(name + " is missing");
-  return parent[key];
-}
-
-template <typename T>
-T read(const YAML::Node& section, const std::string& key, const std::string& name) {
-  const YAML::Node value = child(section, key, name);
-  try {
-    return value.as<T>();
-  } catch (const YAML::Exception&) {
-    throw std::runtime_error(name + " has an invalid value");
-  }
-}
-
-double readNumber(const YAML::Node& section, const std::string& key, const std::string& name) {
-  const auto value = read<double>(section, key, name);
-  require(std::isfinite(value), name, "a finite number");
-  return value;
-}
 
 HeaterParams readNominal(const YAML::Node& heater) {
   const auto number = [&](const std::string& key) {
