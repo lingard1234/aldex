@@ -38,14 +38,14 @@ PMC의 10 ms 주기로 50~60 ms 펄스를 재면 한 칸이 펄스의 17~20%입�
 
 ## 밸브 프로파일
 
-제품마다 재는 방법이 달라서 하나로 합치지 않고 골라 씁니다.
+제품마다 재는 방법이 달라서 하나로 합치지 않고 골라 씁니다. 고르는 곳은 [`pm_v1.yaml`](../field/plant/pm_v1.yaml)의 `valve_profile`입니다.
 
 | 프로파일 | 응답 시간 | 표시 | 주의 |
 | --- | --- | --- | --- |
 | `default` | 열림 3 ms, 닫힘 4 ms, 편차 0.5 ms | ASSUMPTION | 명세서 PLT-02의 값. 출처가 되는 제품이 없다 |
 | `swagelok_ald7a` | 약 5 ms | DATASHEET [5] | 구동 시간은 3 ms 미만 |
 | `kitz_sct_tdf` | 18 ms, 내구 시험 뒤 ±2 ms | DATASHEET [6] | 제조사 시험 기준 |
-| `tlx_pilot` | 6 ms 미만 | DATASHEET [7] | 가스 밸브가 아니라 가스 밸브를 움직이는 파일럿 밸브 |
+| `tlx_pilot` | 6 ms 미만 | DATASHEET [7] | 가스 밸브가 아니라 가스 밸브를 움직이는 파일럿 밸브. 그래서 고르면 읽기가 실패한다 |
 
 ## 레시피 프로파일
 

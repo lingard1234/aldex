@@ -1,7 +1,8 @@
 #pragma once
 // PLACEHOLDER physics: the heater is at its setpoint at once and the pressure never moves.
-// HeaterModel (PLT-01) replaces the heater part once the PLC computes a heater output, and PLT-02
-// (W2) the pressure part.
+// HeaterModel (PLT-01) replaces the heater part once the PLC computes a heater output, and
+// ChamberModel (PLT-02) the pressure part once the PLC drives flows and throttle behind its hard
+// interlocks (PLC-03).
 
 namespace aldex::plant {
 

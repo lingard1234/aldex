@@ -15,3 +15,16 @@ chambers:
   PM1: { power: 1.00, heat_capacity: 1.00, resistance: 1.00 }
   PM2: { power: 0.97, heat_capacity: 1.04, resistance: 1.02 }
   PM3: { power: 1.03, heat_capacity: 0.96, resistance: 0.99 }
+chamber:
+  volume_l: 0.3
+  over_pressure_torr: 10
+  # [스로틀 밸브 개도 %, 배기 컨덕턴스 L/s]. 사이는 직선으로 잇는다.
+  conductance: [[0, 0], [10, 0.6], [20, 1.7], [38, 5.07], [60, 15], [80, 33], [100, 60]]
+  # ALD 밸브가 열려 있는 동안 더해지는 유량
+  pulse_sccm: { ALD1: 216, ALD2: 180 }
+mfc:
+  full_scale_sccm: 500
+  tau_ms: 300
+  deadband_fs: 0.005 # 1이 풀스케일(FS). 설정값이 이보다 적게 바뀌면 움직이지 않는다
+  accuracy_fs: 0.01
+valve_profile: default # config/timing-profile.yaml의 valves에서 고른다
