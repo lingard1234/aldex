@@ -443,3 +443,12 @@ TEST(TMC03, SoftPumpSwitchesToTheRoughValveOnce) {
   (void)ll.onTickMs(kTickMs, in);
   EXPECT_TRUE(ll.outputs().roughValve);
 }
+
+TEST(TMC03, SoftPumpStartsSlowlyWhenThePressureIsUnknown) {
+  LoadLock ll(LoadLockParams{.softPump = true, .softPumpEndTorr = 100.0});
+  LoadLockInputs in = kDoorsClosed;
+  in.pressureTorr = std::numeric_limits<double>::quiet_NaN();
+  ASSERT_TRUE(ll.pump(in).accepted);
+  EXPECT_TRUE(ll.outputs().softPumpValve);
+  EXPECT_FALSE(ll.outputs().roughValve);
+}

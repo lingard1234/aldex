@@ -77,7 +77,8 @@ LoadLockOutputs LoadLock::outputs() const noexcept {
 
 void LoadLock::start(LoadLockState s, const LoadLockInputs& in) noexcept {
   s_ = s;
-  softStage_ = p_.softPump && in.pressureTorr > p_.softPumpEndTorr;
+  // An unreadable (NaN) pressure starts slowly.
+  softStage_ = p_.softPump && !(in.pressureTorr <= p_.softPumpEndTorr);
   elapsedMs_ = 0;
   belowTargetMs_ = 0;
 }
