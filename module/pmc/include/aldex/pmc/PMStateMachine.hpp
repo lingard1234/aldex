@@ -48,6 +48,7 @@ struct Context {
   bool otherTmGateOpen = false;  // PLC-IL-09
 
   int cyclesDone = 0;               // ALD / SEASON / MONITOR cycles since the state was entered
+  bool pulsesStopped = false;       // the PLC refused the table or an interlock ended it
   int consecutiveMissedPulses = 0;  // from FdcMonitor
   double rorMTorrPerMin = 0.0;      // valid at the end of the leak check
   bool monitorMeasured = false;     // metrology result below is ready
@@ -85,6 +86,7 @@ private:
   void enter(PMState s) noexcept;
   void abortWafer(const Context& ctx) noexcept;
   Alarm checkHeater(const Context& ctx) noexcept;
+  Alarm checkPulses(const Context& ctx) noexcept;
   Alarm tickIdle(int dtMs, const Context& ctx) noexcept;
   Alarm tickDone(const Context& ctx) noexcept;
   Alarm tickClean(const Context& ctx) noexcept;

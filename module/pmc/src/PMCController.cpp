@@ -44,8 +44,7 @@ void PMCController::tick(int dtMs) {
   // waferInside stays false until the TMC places wafers (W5), so RUN is rejected with NO_WAFER.
   // The FDC fields come from FdcMonitor (W4).
   ctx_.cyclesDone = executor_.cyclesDone();
-  // The PLC stopped the pulses by itself, so this wafer cannot be finished.
-  if (executor_.failed()) (void)handle(Cmd::Abort);
+  ctx_.pulsesStopped = executor_.failed();
   const PMState before = machine_.state();
 
   // The returned alarm goes to AlarmManager (W4).

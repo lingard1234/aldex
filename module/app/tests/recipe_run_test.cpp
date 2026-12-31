@@ -157,6 +157,12 @@ TEST_F(RecipeRun, PulsesStoppedByThePlcEndTheWafer) {
   EXPECT_EQ(pm.snapshot().state, PMState::Post);
   EXPECT_EQ(pm.snapshot().result, pmc::WaferResult::Partial);
   EXPECT_EQ(pm.snapshot().waferCycles, 2);
+
+  // The cause is unknown, so no new wafer until somebody has looked.
+  ASSERT_NE(pm_->runUntil(PMState::Done, 60'000), -1);
+  pm.setWaferInside(false);
+  pm_->tick();
+  EXPECT_EQ(pm.snapshot().state, PMState::Disabled);
 }
 
 TEST_F(RecipeRun, LoadedRecipeDecidesTimesAndCycles) {

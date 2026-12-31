@@ -56,6 +56,7 @@ enum class Alarm {
   MonitorWaferFail,   // PM-MON-02
   CleanRequired,      // PM-CLN-01 (warning)
   UnloadWaitTooLong,  // WT-01 (warning)
+  PulsesStopped,      // PM-PLS-01, not in the spec yet (docs/test-plan.md)
 };
 
 // Throttle valve mode.
