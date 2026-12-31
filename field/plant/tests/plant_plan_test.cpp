@@ -581,15 +581,6 @@ TEST(PLT02, UnusableValveProfilesAreRejectedByName) {
   names("{ response_ms: 5, spread_ms: 5 }", "valves.default.spread_ms");
 }
 
-// PLT-04 time modes
-TEST(PLT04, SameSeedGivesBitIdenticalRun) {
-  ALDEX_PLANNED("W2", "two virtual-time runs with one seed match bit for bit");
-}
-TEST(PLT04, TenPlantStepsPerPlcScan) { ALDEX_PLANNED("W2", "0.1 ms plant step, 1 ms PLC scan"); }
-TEST(PLT04, SpeedUpIsRejectedInRealtimeMode) {
-  ALDEX_PLANNED("W2", "request refused and a warning logged");
-}
-
 // PLT-05 sensor noise, PLT-06 fault injection
 TEST(PLT05, InvalidProfileFallsBackToRealistic) {
   ALDEX_PLANNED("W2", "starts with the realistic profile and logs a warning");

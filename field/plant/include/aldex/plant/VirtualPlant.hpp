@@ -5,6 +5,7 @@
 // ChamberModel (PLT-02) the pressure and valve part once the PLC drives flows and throttle.
 
 #include <array>
+#include <cstdint>
 
 namespace aldex::plant {
 
@@ -27,8 +28,11 @@ struct PlantOutputs {  // read by the PLC
 
 class VirtualPlant {
 public:
+  static constexpr std::int64_t kStepNs = 100'000;  // 0.1 ms
+
   // One 0.1 ms step.
   void step() noexcept {
+    timeNs_ += kStepNs;
     constexpr double kAmbientC = 25.0;
     out_.heaterC = in_.heaterOn ? in_.heaterSetC : kAmbientC;
     out_.gateClosed = !in_.gateOpen;
@@ -37,10 +41,13 @@ public:
 
   void write(const PlantInputs& in) noexcept { in_ = in; }
   [[nodiscard]] const PlantOutputs& read() const noexcept { return out_; }
+  // Simulation time since the start.
+  [[nodiscard]] std::int64_t timeNs() const noexcept { return timeNs_; }
 
 private:
   PlantInputs in_;
   PlantOutputs out_;
+  std::int64_t timeNs_ = 0;
 };
 
 }  // namespace aldex::plant
