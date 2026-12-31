@@ -8,10 +8,13 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 
 #include "aldex/app/Config.hpp"
 #include "aldex/app/ModuleApp.hpp"
 #include "aldex/ipc/FrameServer.hpp"
+#include "aldex/plc/Interlocks.hpp"
+#include "aldex/pmc/Recipe.hpp"
 
 namespace {
 
@@ -23,8 +26,25 @@ int run(int argc, char** argv) {
   for (const std::string& error : io.errors)
     std::cerr << config.ioMap.string() << ": " << error << '\n';
   if (!io.ok()) return 1;
+  const aldex::pmc::RecipeResult recipe =
+      aldex::pmc::convertRecipe(aldex::pmc::loadProcessRecipe(config.timingProfile, config.recipe));
+  if (!recipe.ok()) {
+    throw std::runtime_error("recipe " + config.recipe + ": " +
+                             std::string(aldex::pmc::toString(recipe.error)));
+  }
+  if (recipe.recipe.roundingErrorMs > 0.0) {
+    std::cerr << "Module: warning: recipe " << config.recipe << " is off by "
+              << recipe.recipe.roundingErrorMs << " ms after rounding to 1 ms\n";
+  }
 
-  const auto app = std::make_unique<aldex::app::ModuleApp>(io.map);  // too big for the stack
+  aldex::plc::InterlockTable interlocks = aldex::plc::loadInterlocks(config.interlocks);
+  for (const std::string& error : interlocks.errors) std::cerr << error << '\n';
+  if (!interlocks.ok())
+    std::cerr << "Module: hard interlocks unusable, all dangerous outputs stay off\n";
+
+  // On the heap: too big for the stack.
+  const auto app = std::make_unique<aldex::app::ModuleApp>(io.map, std::move(interlocks));
+  if (!app->loadRecipe(recipe.recipe)) throw std::runtime_error("cannot load the recipe");
   aldex::ipc::FrameServer commands(config.commandPort);
   aldex::ipc::FrameServer states(config.statePort);
   std::cout << "Module: commands on " << commands.port() << ", state on " << states.port() << '\n'

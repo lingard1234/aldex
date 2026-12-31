@@ -4,7 +4,7 @@
 
 ## 쓰는 방법
 
-1. 만들 기능의 ID로 테스트를 찾습니다. 예: `ctest --test-dir build -R PLC02`, C#은 `dotnet test ctc/Aldex.Ctc.Tests --filter JobPlanTests`. 이름에 ID가 없는 테스트는 아래 표의 파일에서 찾습니다.
+1. 만들 기능의 ID로 테스트를 찾습니다. 예: `ctest --test-dir build -R PLC02`, C#은 `dotnet test ctc/Aldex.Ctc.Tests --filter JobTests`. 이름에 ID가 없는 테스트는 아래 표의 파일에서 찾습니다.
 2. `ALDEX_PLANNED("W3", "기대 결과")`를 지우고 실제 검증을 씁니다. C#은 `[Fact(Skip = ...)]`에서 `Skip`을, `acceptance_test.cpp`는 `ALDEX_TODO`를 지웁니다.
 3. 실패하는 것을 확인한 뒤 기능을 구현해 통과시킵니다.
 4. 그 기능의 테스트가 모두 켜지면 파일 이름에서 `_plan`(C#은 `Plan`)을 뺍니다. C++은 그 폴더 `CMakeLists.txt`의 파일 이름도 함께 바꿉니다.
@@ -17,13 +17,13 @@
 | --- | --- | --- | --- |
 | W1 | PM 상태 머신 무작위 명령 (PMC 명세 2장) | [`pm_random_test.cpp`](../module/pmc/tests/pm_random_test.cpp) | 1 (구현) |
 | W2 | 물리 모델, 시간 모드, 고장 주입 (PLT-01, 02, 04~06) | [`plant_plan_test.cpp`](../field/plant/tests/plant_plan_test.cpp) | 34 (28 구현) |
-| W2 | 레시피 변환과 실행 (PMC-01) | [`recipe_plan_test.cpp`](../module/pmc/tests/recipe_plan_test.cpp) | 9 |
+| W2 | 레시피 변환과 실행 (PMC-01) | [`recipe_test.cpp`](../module/pmc/tests/recipe_test.cpp), [`recipe_run_test.cpp`](../module/app/tests/recipe_run_test.cpp) | 24 (구현) |
 | W2~W4 | PC와 PLC 통신 (PIF-01~05) | [`plc_interface_plan_test.cpp`](../module/pmc/tests/plc_interface_plan_test.cpp) | 27 |
-| W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 42 (4 구현) |
+| W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 67 (52 구현) |
 | W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp) | 22 |
 | W3~W5 | 장애 반응 시간 (E17) | [`fault_response_plan_test.cpp`](../module/app/tests/fault_response_plan_test.cpp) | 6 |
-| W5 | 로봇, 로드락 (TMC-02, 03) | [`tmc_plan_test.cpp`](../module/tmc/tests/tmc_plan_test.cpp) | 7 |
-| W5 | 잡, 스케줄러, 알람 집계 (JOB-01, 02, SCH-01, 02, ALM-01, 03, SYS-02) | [`ctc/Aldex.Ctc.Tests/`](../ctc/Aldex.Ctc.Tests) | 22 |
+| W5 | 로봇, 로드락 (TMC-02, 03) | [`tmc_test.cpp`](../module/tmc/tests/tmc_test.cpp) | 26 (구현) |
+| W5 | 잡, 스케줄러, 알람 집계 (JOB-01, 02, SCH-01, 02, ALM-01, 03, SYS-02) | [`ctc/Aldex.Ctc.Tests/`](../ctc/Aldex.Ctc.Tests) | 22 (16 구현) |
 | W2 | 주기와 출처 표시 (타이밍 모델) | [`timing_profile_test.cpp`](../module/app/tests/timing_profile_test.cpp) | 2 (구현) |
 | W2~W8 | 장비 전체 시나리오 (TC-01~14) | [`acceptance_test.cpp`](../module/pmc/tests/acceptance_test.cpp) | 14 |
 
@@ -92,6 +92,7 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 
 - CTC가 끊기면 Module은 현재 웨이퍼를 끝까지 처리하고, 다시 연결될 때까지 새 공정을 시작하지 않습니다. PMC와 PLC의 인터락은 계속 동작합니다.
 - 히터 PID(PLC-05)를 로드맵의 W10에서 W3으로 당깁니다. 자동 튜닝(PMC-03)은 W10 그대로입니다.
+- PLC-IL-05는 챔버 게이트가 열려 있을 때 ALD 밸브도 막습니다. PMC 명세 5.1에는 게이트를 막는 것만 있습니다.
 
 명세서에 없어서 테스트를 만들지 않은 것:
 
@@ -107,5 +108,5 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 | 같은 알람 반복 | PMC 명세 4.2는 활성 중이면 횟수만 증가, ALM-01은 1초 안의 반복만 묶음 | PMC 명세 |
 | 알람 등급 | PMC 명세는 3개(ALARM, WARNING, INFO), ALM-01은 Fault까지 4개 | PMC는 3개, CTC는 4개 |
 | 하드 인터락 위치 | PLC-01은 스캔의 첫 작업, PLC-03은 출력 직전 | 출력 직전 |
-| 하드 인터락 개수 | PLC-03은 15개 이상, PMC 명세 5.1에 적힌 것은 6개 | 적힌 6개 |
+| 하드 인터락 개수 | PLC-03은 15개 이상, PMC 명세 5.1에 적힌 것은 6개 | 적힌 6개 (장비별로 풀면 표에 29줄) |
 | 레시피 스텝 수 | 로드맵은 9스텝, 스텝 목록은 명세에 없음 | 한 사이클 4스텝 순서만 확인 |
