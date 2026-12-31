@@ -1,0 +1,162 @@
+// One wafer through PMC, driver, Soft PLC and plant (PMC-01). The robot does not exist yet (W5), so
+// the test says that a wafer is inside.
+#include <gtest/gtest.h>
+
+#include <fstream>
+#include <memory>
+#include <vector>
+
+#include "aldex/common/SimDriver.hpp"
+#include "aldex/plant/VirtualPlant.hpp"
+#include "aldex/plc/SoftPlc.hpp"
+#include "aldex/pmc/PMCController.hpp"
+#include "aldex/pmc/Recipe.hpp"
+#include "aldex/pmc/TagService.hpp"
+
+using namespace aldex;
+using pmc::PMState;
+
+namespace {
+
+struct Pm {
+  explicit Pm(const common::IoMap& map) : plc(map), driver(plc.memory()), tags(map, driver) {
+    EXPECT_EQ(driver.connect(), common::PlcStatus::Ok);
+  }
+
+  void tick() {
+    for (int scan = 0; scan < 10; ++scan) {
+      for (int step = 0; step < 10; ++step) plant.step();
+      plc.scan(plant);
+    }
+    EXPECT_EQ(tags.poll(), common::PlcStatus::Ok);
+    pm.tick(10);
+  }
+
+  // Ticks until the state is reached. Returns the simulated time, or -1 after maxMs.
+  int runUntil(PMState state, int maxMs) {
+    for (int ms = 0; ms <= maxMs; ms += 10) {
+      if (pm.snapshot().state == state) return ms;
+      tick();
+    }
+    return -1;
+  }
+
+  plant::VirtualPlant plant;
+  plc::SoftPlc plc;
+  common::SimDriver driver;
+  pmc::TagService tags;
+  pmc::PMCController pm{"PM1", tags};
+};
+
+class RecipeRun : public ::testing::Test {
+protected:
+  void SetUp() override {
+    std::ifstream csv(ALDEX_IO_MAP_CSV);
+    io_ = common::loadIoMap(csv);
+    ASSERT_TRUE(io_.ok());
+    pm_ = std::make_unique<Pm>(io_.map);
+    for (int i = 0; i < 2; ++i) pm_->tick();  // the setpoint reaches the plant and comes back
+  }
+
+  common::IoMapResult io_;
+  std::unique_ptr<Pm> pm_;
+};
+
+}  // namespace
+
+TEST_F(RecipeRun, OneWaferRunsOnTheVirtualPlant) {
+  pmc::PMCController& pm = pm_->pm;
+  pm.setWaferInside(true);
+  ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
+
+  std::vector<PMState> seen{pm.snapshot().state};
+  int ms = 0;
+  while (pm.snapshot().state != PMState::Done && ms < 200'000) {
+    pm_->tick();
+    ms += 10;
+    if (pm.snapshot().state != seen.back()) seen.push_back(pm.snapshot().state);
+  }
+  const std::vector<PMState> expected{PMState::Heat, PMState::Stab, PMState::Ald,
+                                      PMState::Post, PMState::Pump, PMState::Done};
+  EXPECT_EQ(seen, expected);
+  EXPECT_EQ(pm.snapshot().result, pmc::WaferResult::Complete);
+  EXPECT_EQ(pm.snapshot().waferCycles, 40);
+  // Spec 2.2: 20 + 10 + 40 x 1.7 + 8 + 6 s
+  EXPECT_EQ(ms, 112'000);
+
+  pm.setWaferInside(false);
+  pm_->tick();
+  EXPECT_EQ(pm.snapshot().state, PMState::Idle);
+}
+
+// The count of the first wafer must not end the second one early.
+TEST_F(RecipeRun, SecondWaferStartsFromCycleZero) {
+  pmc::PMCController& pm = pm_->pm;
+  for (int wafer = 0; wafer < 2; ++wafer) {
+    pm.setWaferInside(true);
+    ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
+    ASSERT_NE(pm_->runUntil(PMState::Ald, 60'000), -1);
+    EXPECT_EQ(pm_->runUntil(PMState::Post, 200'000), 68'000) << wafer;
+    ASSERT_NE(pm_->runUntil(PMState::Done, 60'000), -1);
+    pm.setWaferInside(false);
+    pm_->tick();
+  }
+}
+
+TEST_F(RecipeRun, AbortDuringAldKeepsTheCycleCount) {
+  pmc::PMCController& pm = pm_->pm;
+  pm.setWaferInside(true);
+  ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
+  ASSERT_NE(pm_->runUntil(PMState::Ald, 60'000), -1);
+  for (int ms = 0; ms < 3 * 1700 + 500; ms += 10) pm_->tick();
+  ASSERT_TRUE(pm.handle(pmc::Cmd::Abort).accepted);
+  EXPECT_EQ(pm.snapshot().result, pmc::WaferResult::Partial);
+  EXPECT_EQ(pm.snapshot().waferCycles, 3);
+}
+
+TEST_F(RecipeRun, LoadedRecipeDecidesTimesAndCycles) {
+  pmc::PMCController& pm = pm_->pm;
+  pmc::ProcessRecipe recipe;
+  recipe.aldSteps = pmc::ProcessRecipe::aldCycle(10.0, 20.0, 30.0, 40.0);
+  recipe.cycles = 5;
+  recipe.postMs = 1'000.0;
+  ASSERT_TRUE(pm.loadRecipe(pmc::convertRecipe(recipe).recipe));
+  pm.setWaferInside(true);
+  ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
+  ASSERT_NE(pm_->runUntil(PMState::Ald, 60'000), -1);
+  EXPECT_EQ(pm_->runUntil(PMState::Post, 10'000), 500);
+  EXPECT_EQ(pm_->runUntil(PMState::Pump, 10'000), 1'000);
+  EXPECT_EQ(pm.snapshot().waferCycles, 5);
+}
+
+// RCP-01: a recipe that is running does not change.
+TEST_F(RecipeRun, RecipeIsNotReplacedWhileAWaferRuns) {
+  pmc::PMCController& pm = pm_->pm;
+  pm.setWaferInside(true);
+  ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
+  pmc::ProcessRecipe shorter;
+  shorter.cycles = 1;
+  const pmc::ConvertedRecipe converted = pmc::convertRecipe(shorter).recipe;
+  EXPECT_FALSE(pm.loadRecipe(converted));
+  ASSERT_NE(pm_->runUntil(PMState::Done, 200'000), -1);
+  EXPECT_EQ(pm.snapshot().waferCycles, 40);
+  EXPECT_FALSE(pm.loadRecipe(converted));  // the wafer is still inside
+  pm.setWaferInside(false);
+  pm_->tick();
+  EXPECT_TRUE(pm.loadRecipe(converted));
+}
+
+TEST_F(RecipeRun, RejectedRecipeIsNotLoaded) {
+  pmc::ProcessRecipe bad;
+  bad.aldSteps[0].valves = common::kValveAld1 | common::kValveAld2;
+  EXPECT_FALSE(pm_->pm.loadRecipe(pmc::convertRecipe(bad).recipe));
+}
+
+// Spec 2.2: SEASON is 34 s. It uses the same cycle on an empty chamber, 20 times.
+TEST_F(RecipeRun, SeasonRuns20CyclesAfterClean) {
+  pmc::PMCController& pm = pm_->pm;
+  ASSERT_TRUE(pm.handle(pmc::Cmd::Disable).accepted);
+  ASSERT_TRUE(pm.handle(pmc::Cmd::StartPm).accepted);
+  ASSERT_NE(pm_->runUntil(PMState::Season, 60'000), -1);
+  EXPECT_EQ(pm_->runUntil(PMState::Monitor, 60'000), 34'000);
+}

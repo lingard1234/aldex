@@ -8,7 +8,7 @@ add_executable(aldex_module src/main.cpp)
 target_link_libraries(aldex_module PRIVATE aldex_module_app aldex_warnings)
 
 add_executable(module_app_tests tests/module_app_test.cpp tests/config_test.cpp
-  tests/fault_response_plan_test.cpp tests/timing_profile_test.cpp)
+  tests/fault_response_plan_test.cpp tests/timing_profile_test.cpp tests/recipe_run_test.cpp)
 target_link_libraries(module_app_tests PRIVATE aldex_module_app aldex_testing
   aldex_warnings yaml-cpp::yaml-cpp GTest::gtest_main)
 target_compile_definitions(module_app_tests PRIVATE
