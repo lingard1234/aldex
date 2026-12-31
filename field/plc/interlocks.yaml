@@ -1,0 +1,36 @@
+crc32: 0xE415B2C1
+# 하드 인터락 표 (PMC 상태 머신 명세서 5.1). output은 적힌 조건이 모두 맞을 때만 켤 수 있다.
+#   closed: 적힌 출력이 닫혀 있고 열라는 명령도 없음
+#   below: 측정값 < 숫자
+#   not_above: 측정값 <= 다른 측정값
+# 고치면 첫 줄의 crc32도 바꿔야 한다. 다르면 PLC가 위험한 출력을 모두 끈 채 돌고, 맞는 값은 오류 메시지에 나온다.
+rules:
+  # PLC-IL-02 로드락의 대기 쪽 도어와 진공 쪽 게이트를 함께 열지 않는다
+  - { id: 2, output: LLA.Door, closed: [LLA.Gate] }
+  - { id: 2, output: LLA.Gate, closed: [LLA.Door] }
+  - { id: 2, output: LLB.Door, closed: [LLB.Gate] }
+  - { id: 2, output: LLB.Gate, closed: [LLB.Door] }
+  # PLC-IL-03 로드락 게이트는 로드락이 0.1 Torr보다 낮을 때만
+  - { id: 3, output: LLA.Gate, below: { LLA.Pressure: 0.1 } }
+  - { id: 3, output: LLB.Gate, below: { LLB.Pressure: 0.1 } }
+  # PLC-IL-05 챔버 게이트는 챔버 압력이 이송실(TM)보다 높지 않고 ALD 밸브가 닫혀 있을 때만
+  - { id: 5, output: PM1.Gate, not_above: { PM1.Pressure: TM.Pressure }, closed: [PM1.ALD1, PM1.ALD2] }
+  - { id: 5, output: PM2.Gate, not_above: { PM2.Pressure: TM.Pressure }, closed: [PM2.ALD1, PM2.ALD2] }
+  - { id: 5, output: PM3.Gate, not_above: { PM3.Pressure: TM.Pressure }, closed: [PM3.ALD1, PM3.ALD2] }
+  # PLC-IL-07 TMA(ALD1)와 H2O(ALD2)를 함께 열지 않는다
+  - { id: 7, output: PM1.ALD1, closed: [PM1.ALD2] }
+  - { id: 7, output: PM1.ALD2, closed: [PM1.ALD1] }
+  - { id: 7, output: PM2.ALD1, closed: [PM2.ALD2] }
+  - { id: 7, output: PM2.ALD2, closed: [PM2.ALD1] }
+  - { id: 7, output: PM3.ALD1, closed: [PM3.ALD2] }
+  - { id: 7, output: PM3.ALD2, closed: [PM3.ALD1] }
+  # PLC-IL-09 이송실 쪽 게이트는 한 번에 하나만
+  - { id: 9, output: PM1.Gate, closed: [PM2.Gate, PM3.Gate, LLA.Gate, LLB.Gate] }
+  - { id: 9, output: PM2.Gate, closed: [PM1.Gate, PM3.Gate, LLA.Gate, LLB.Gate] }
+  - { id: 9, output: PM3.Gate, closed: [PM1.Gate, PM2.Gate, LLA.Gate, LLB.Gate] }
+  - { id: 9, output: LLA.Gate, closed: [PM1.Gate, PM2.Gate, PM3.Gate, LLB.Gate] }
+  - { id: 9, output: LLB.Gate, closed: [PM1.Gate, PM2.Gate, PM3.Gate, LLA.Gate] }
+  # PLC-IL-11 히터는 센서가 정상이고 450 ℃보다 낮을 때만 (HTR_OK). 끊어진 센서의 값은 NaN이라 비교가 실패한다
+  - { id: 11, output: PM1.Heater, below: { PM1.HeaterTemp: 450 } }
+  - { id: 11, output: PM2.Heater, below: { PM2.HeaterTemp: 450 } }
+  - { id: 11, output: PM3.Heater, below: { PM3.HeaterTemp: 450 } }
