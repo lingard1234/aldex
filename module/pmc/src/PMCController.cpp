@@ -11,7 +11,8 @@ PMCController::PMCController(std::string module, TagService& tags)
       heaterPv_(module_ + ".Heater.TempPV"),
       heaterSv_(module_ + ".Heater.TempSV"),
       pressure_(module_ + ".Chamber.Pressure"),
-      gateClosed_(module_ + ".Gate.Closed") {
+      gateClosed_(module_ + ".Gate.Closed"),
+      executor_(module_, tags_) {
   // Retrying every tick would never help, so refuse to start.
   if (!tags_.fits(heaterSv_, ctx_.heaterSetC)) {
     throw std::invalid_argument(heaterSv_ + " cannot hold the setpoint: check its scale");
@@ -22,9 +23,18 @@ PMCController::PMCController(std::string module, TagService& tags)
 bool PMCController::loadRecipe(const ConvertedRecipe& recipe) {
   if (machine_.state() != PMState::Idle && machine_.state() != PMState::Disabled) return false;
   if (recipe.table.stepCount < 1) return false;  // ALD would never end
-  machine_.setParams(recipe.params);
+  params_ = recipe.params;
+  machine_.setParams(params_);
   executor_.load(recipe.table);
   return true;
+}
+
+CmdResult PMCController::handle(Cmd c) {
+  const PMState before = machine_.state();
+  const CmdResult result = machine_.onCommand(c, ctx_);
+  // ABORT closes the ALD valves now, not at the next tick.
+  if (machine_.state() != before) executor_.stop();
+  return result;
 }
 
 void PMCController::tick(int dtMs) {
@@ -33,17 +43,27 @@ void PMCController::tick(int dtMs) {
   ctx_.gateOpen = tags_.value(gateClosed_) == 0.0;
   // waferInside stays false until the TMC places wafers (W5), so RUN is rejected with NO_WAFER.
   // The FDC fields come from FdcMonitor (W4).
-  if (machine_.outputs().runAldCycles) executor_.tick(dtMs);
-  ctx_.cyclesDone = executor_.position().cyclesDone;
+  ctx_.cyclesDone = executor_.cyclesDone();
+  // The PLC stopped the pulses by itself, so this wafer cannot be finished.
+  if (executor_.failed()) (void)handle(Cmd::Abort);
   const PMState before = machine_.state();
 
   // The returned alarm goes to AlarmManager (W4).
   machine_.onTickMs(dtMs, ctx_);
-  // ALD, SEASON and MONITOR each count their own cycles, and MONITOR follows SEASON directly.
-  if (machine_.state() != before) executor_.restart();
+  runPulses(before);
 
   // Rewritten every tick, so a lost write is repaired 10 ms later.
   (void)tags_.write(heaterSv_, ctx_.heaterSetC);
+}
+
+void PMCController::runPulses(PMState before) {
+  const PMState state = machine_.state();
+  // Every change stops first, also SEASON to MONITOR: the PLC has to see Start low for a scan.
+  if (state != before || !machine_.outputs().runAldCycles) {
+    executor_.stop();
+  } else if (!executor_.started()) {
+    executor_.start(state == PMState::Season ? params_.seasonCycles : params_.aldCycles);
+  }
 }
 
 PmSnapshot PMCController::snapshot() const {

@@ -25,7 +25,7 @@ public:
   // Throws std::invalid_argument if the IO map cannot hold the heater setpoint.
   PMCController(std::string module, TagService& tags);
 
-  CmdResult handle(Cmd c) { return machine_.onCommand(c, ctx_); }
+  CmdResult handle(Cmd c);
   // Starts with the default ProcessRecipe. Refused for a recipe that failed to convert, and while a
   // wafer is processed or a PM is going on, so a running recipe never changes.
   [[nodiscard]] bool loadRecipe(const ConvertedRecipe& recipe);
@@ -36,6 +36,8 @@ public:
   [[nodiscard]] PmSnapshot snapshot() const;
 
 private:
+  void runPulses(PMState before);
+
   std::string module_;
   TagService& tags_;
   std::string heaterPv_;
@@ -44,6 +46,7 @@ private:
   std::string gateClosed_;
   PMStateMachine machine_;
   RecipeExecutor executor_;
+  PmParams params_;  // of the loaded recipe
   Context ctx_;
 };
 

@@ -2,6 +2,8 @@
 // Tag names above, driver below. Logic reads the IO image, never the PLC directly.
 // PIF-03 (W3) adds the polling groups, the write queue and the Stale flag here.
 
+#include <cstdint>
+#include <span>
 #include <string_view>
 
 #include "aldex/common/IPlcDriver.hpp"
@@ -17,13 +19,16 @@ public:
   // Refreshes the image, one request per block. On failure the old values stay.
   [[nodiscard]] common::PlcStatus poll();
 
-  // All three throw std::invalid_argument for a tag that is not in the map.
+  // All throw std::invalid_argument for a tag that is not in the map.
   [[nodiscard]] double value(std::string_view tag) const;
   // Whether the tag can hold the value at all, to check setpoints at start.
   [[nodiscard]] bool fits(std::string_view tag, double value) const;
   // False if the value does not fit the tag or the PLC did not take it. The image then keeps the
   // old value, so it never shows something the PLC does not have.
   [[nodiscard]] bool write(std::string_view tag, double value);
+  // A block of D registers from the address of the tag on, in one request. The image is not
+  // changed: the PC only writes such blocks and never reads them back.
+  [[nodiscard]] bool writeWords(std::string_view tag, std::span<const std::uint16_t> words);
 
 private:
   const common::IoMap& map_;

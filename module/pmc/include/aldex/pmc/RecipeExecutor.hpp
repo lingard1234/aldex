@@ -1,11 +1,12 @@
 #pragma once
-// Where the running ALD cycle is (spec 7). Follows the step table by elapsed time in 10 ms ticks.
-// It does not drive valves: the PLC times the pulses (PLC-04). Until the PLC reports its own cycle
-// counter, this count is what ends ALD, SEASON and MONITOR.
+// Runs the ALD cycles of a recipe (spec 7). The PLC keeps the time (PLC-04): this class downloads
+// the step table, says start and stop, and reads back how many cycles are done.
 
 #include <cstdint>
+#include <string>
 
 #include "aldex/common/StepTable.hpp"
+#include "aldex/pmc/TagService.hpp"
 
 namespace aldex::pmc {
 
@@ -17,20 +18,41 @@ struct StepPosition {
 
 class RecipeExecutor {
 public:
-  // table must come from convertRecipe(). Goes back to the start of the first cycle.
-  void load(const common::StepTable& table) noexcept;
-  void restart() noexcept { elapsedMs_ = 0; }
-  void tick(int dtMs) noexcept { elapsedMs_ += dtMs; }
+  // module is the tag prefix, e.g. "PM1". tags must outlive the executor.
+  RecipeExecutor(const std::string& module, TagService& tags);
 
-  // elapsedMs counts from the start of the first cycle. A step ends exactly at its duration.
-  // Repeats for ever: the state machine decides how many cycles are enough.
+  // table must come from convertRecipe(). Not while running.
+  void load(const common::StepTable& table) noexcept;
+
+  // Downloads the table for this many cycles and starts it. The PLC starts on a rising edge, so
+  // stop() must have been called at least one scan before. If the PLC does not take the writes,
+  // failed() is true.
+  void start(int cycles);
+  // Closes the ALD valves within one scan. Harmless when nothing runs, so it can be repeated to
+  // repair a lost write.
+  void stop();
+  [[nodiscard]] bool started() const noexcept { return started_; }
+
+  // Both as of the last TagService::poll(), and only of the run started last.
+  [[nodiscard]] int cyclesDone() const;
+  // The PLC refused the table, or an interlock stopped it.
+  [[nodiscard]] bool failed() const;
+
+  // What the recipe wants at a time counted from the start of the first cycle. A step ends exactly
+  // at its duration.
   [[nodiscard]] StepPosition stepAt(std::int64_t elapsedMs) const noexcept;
-  [[nodiscard]] StepPosition position() const noexcept { return stepAt(elapsedMs_); }
 
 private:
+  TagService& tags_;
+  std::string tableTag_;
+  std::string startTag_;
+  std::string abortTag_;
+  std::string stateTag_;
+  std::string cycleTag_;
   common::StepTable table_;
   std::int64_t cycleMs_ = 0;
-  std::int64_t elapsedMs_ = 0;
+  bool started_ = false;
+  bool writeFailed_ = false;
 };
 
 }  // namespace aldex::pmc

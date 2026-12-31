@@ -2,6 +2,8 @@
 // the test says that a wafer is inside.
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstddef>
 #include <fstream>
 #include <memory>
 #include <vector>
@@ -31,6 +33,7 @@ struct Pm {
     for (int scan = 0; scan < 10; ++scan) {
       for (int step = 0; step < 10; ++step) plant.step();
       plc.scan(plant);
+      watchValves();
     }
     EXPECT_EQ(tags.poll(), common::PlcStatus::Ok);
     pm.tick(10);
@@ -45,12 +48,29 @@ struct Pm {
     return -1;
   }
 
+  void watchValves() {
+    for (std::size_t v = 0; v < 2; ++v) {
+      const bool open = plc.outputs().aldOpen.at(v);
+      if (open && openMs.at(v) == 0) ++pulses.at(v);
+      if (!open && openMs.at(v) != 0) widthMs.at(v) = openMs.at(v);
+      openMs.at(v) = open ? openMs.at(v) + 1 : 0;
+    }
+  }
+
+  // Of ALD1 (TMA) and ALD2 (H2O)
+  std::array<int, 2> pulses{};
+  std::array<int, 2> openMs{};   // of the pulse going on
+  std::array<int, 2> widthMs{};  // of the last pulse
   plant::VirtualPlant plant;
   plc::SoftPlc plc;
   common::SimDriver driver;
   pmc::TagService tags;
   pmc::PMCController pm{"PM1", tags};
 };
+
+// The start goes out one tick after ALD begins and the PLC counts from its first scan, so the end
+// is seen two ticks late.
+constexpr int kHandoverMs = 20;
 
 class RecipeRun : public ::testing::Test {
 protected:
@@ -85,8 +105,10 @@ TEST_F(RecipeRun, OneWaferRunsOnTheVirtualPlant) {
   EXPECT_EQ(seen, expected);
   EXPECT_EQ(pm.snapshot().result, pmc::WaferResult::Complete);
   EXPECT_EQ(pm.snapshot().waferCycles, 40);
+  EXPECT_EQ(pm_->pulses, (std::array{40, 40}));
+  EXPECT_EQ(pm_->widthMs, (std::array{50, 50}));
   // Spec 2.2: 20 + 10 + 40 x 1.7 + 8 + 6 s
-  EXPECT_EQ(ms, 112'000);
+  EXPECT_EQ(ms, 112'000 + kHandoverMs);
 
   pm.setWaferInside(false);
   pm_->tick();
@@ -100,7 +122,7 @@ TEST_F(RecipeRun, SecondWaferStartsFromCycleZero) {
     pm.setWaferInside(true);
     ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
     ASSERT_NE(pm_->runUntil(PMState::Ald, 60'000), -1);
-    EXPECT_EQ(pm_->runUntil(PMState::Post, 200'000), 68'000) << wafer;
+    EXPECT_EQ(pm_->runUntil(PMState::Post, 200'000), 68'000 + kHandoverMs) << wafer;
     ASSERT_NE(pm_->runUntil(PMState::Done, 60'000), -1);
     pm.setWaferInside(false);
     pm_->tick();
@@ -113,9 +135,28 @@ TEST_F(RecipeRun, AbortDuringAldKeepsTheCycleCount) {
   ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
   ASSERT_NE(pm_->runUntil(PMState::Ald, 60'000), -1);
   for (int ms = 0; ms < 3 * 1700 + 500; ms += 10) pm_->tick();
+  pm_->tick();
+  ASSERT_EQ(pm_->plc.outputs().aldOpen, (std::array{false, false}));
+  while (!pm_->plc.outputs().aldOpen[0]) pm_->tick();  // stop in the middle of the next pulse
   ASSERT_TRUE(pm.handle(pmc::Cmd::Abort).accepted);
+  pm_->plc.scan(pm_->plant);
+  EXPECT_FALSE(pm_->plc.outputs().aldOpen[0]);  // within one scan
   EXPECT_EQ(pm.snapshot().result, pmc::WaferResult::Partial);
-  EXPECT_EQ(pm.snapshot().waferCycles, 3);
+  EXPECT_EQ(pm.snapshot().waferCycles, 4);
+}
+
+// An interlock or a refused table ends the pulses inside the PLC. The PMC must not wait for ever.
+TEST_F(RecipeRun, PulsesStoppedByThePlcEndTheWafer) {
+  pmc::PMCController& pm = pm_->pm;
+  pm.setWaferInside(true);
+  ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
+  ASSERT_NE(pm_->runUntil(PMState::Ald, 60'000), -1);
+  for (int ms = 0; ms < 2 * 1700 + 100; ms += 10) pm_->tick();
+  ASSERT_TRUE(common::storeTag(pm_->plc.memory(), io_.map.at("PM1.Pulse.Abort"), 1.0));
+  pm_->tick();
+  EXPECT_EQ(pm.snapshot().state, PMState::Post);
+  EXPECT_EQ(pm.snapshot().result, pmc::WaferResult::Partial);
+  EXPECT_EQ(pm.snapshot().waferCycles, 2);
 }
 
 TEST_F(RecipeRun, LoadedRecipeDecidesTimesAndCycles) {
@@ -128,7 +169,7 @@ TEST_F(RecipeRun, LoadedRecipeDecidesTimesAndCycles) {
   pm.setWaferInside(true);
   ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
   ASSERT_NE(pm_->runUntil(PMState::Ald, 60'000), -1);
-  EXPECT_EQ(pm_->runUntil(PMState::Post, 10'000), 500);
+  EXPECT_EQ(pm_->runUntil(PMState::Post, 10'000), 500 + kHandoverMs);
   EXPECT_EQ(pm_->runUntil(PMState::Pump, 10'000), 1'000);
   EXPECT_EQ(pm.snapshot().waferCycles, 5);
 }
@@ -175,5 +216,8 @@ TEST_F(RecipeRun, SeasonRuns20CyclesAfterClean) {
   ASSERT_TRUE(pm.handle(pmc::Cmd::Disable).accepted);
   ASSERT_TRUE(pm.handle(pmc::Cmd::StartPm).accepted);
   ASSERT_NE(pm_->runUntil(PMState::Season, 60'000), -1);
-  EXPECT_EQ(pm_->runUntil(PMState::Monitor, 60'000), 34'000);
+  EXPECT_EQ(pm_->runUntil(PMState::Monitor, 60'000), 34'000 + kHandoverMs);
+  EXPECT_EQ(pm_->pulses, (std::array{20, 20}));
+  for (int ms = 0; ms < 70'000; ms += 10) pm_->tick();
+  EXPECT_EQ(pm_->pulses, (std::array{60, 60}));  // MONITOR ran its own 40
 }

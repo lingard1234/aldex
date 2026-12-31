@@ -45,4 +45,9 @@ bool TagService::write(std::string_view name, double value) {
   return false;
 }
 
+bool TagService::writeWords(std::string_view name, std::span<const std::uint16_t> words) {
+  const common::IoTag& tag = map_.at(name);
+  return driver_.writeWords(tag.area, tag.addr, words) == PlcStatus::Ok;
+}
+
 }  // namespace aldex::pmc
