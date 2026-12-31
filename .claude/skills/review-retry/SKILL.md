@@ -1,6 +1,6 @@
 ---
 name: review-retry
-description: CodeRabbit이 사용량 제한이나 크레딧 부족으로 PR을 리뷰하지 않았을 때. 제한이 풀리는 시각에 리뷰를 다시 요청하고 이어서 처리한다.
+description: CodeRabbit이 사용량 제한, 크레딧 부족, 무응답으로 PR을 리뷰하지 않았을 때. 제한이 풀리는 시각에 리뷰를 다시 요청하고 이어서 처리한다.
 ---
 
 # 제한이 풀리면 다시 리뷰 요청하기
@@ -27,6 +27,7 @@ gh api --paginate "$R/issues/$PR/comments?per_page=100" --jq '.[] | select(.user
 | `Review skipped: incremental reviews are disabled` | 요청하지 않아서 안 함 | 다시 리뷰받아야 하는 변경이면 `@coderabbitai review`를 바로 남긴다 |
 | `Review rate limited` 또는 댓글에 rate limit | 시간당 횟수 제한 | 2번 |
 | 댓글에 크레딧이 없다거나 결제 때문에 리뷰를 멈췄다는 안내 | 월 크레딧 부족 | 2번 |
+| 체크도 댓글도 없고, 요청한 지 30분이 지남 | 무응답. CodeRabbit이 알림을 놓쳤을 수 있다 | 2번의 4 |
 | 그 밖의 이유 | 제한이 아님 | 원인을 고친다. 모르면 알린다 |
 
 ## 2. 풀리는 시각 정하기
@@ -36,7 +37,9 @@ gh api --paginate "$R/issues/$PR/comments?per_page=100" --jq '.[] | select(.user
 1. 댓글에 적힌 시각이나 남은 시간. 남은 시간은 지금이 아니라 그 댓글의 `updated_at`에 더한다.
 2. 크레딧 부족이면 댓글의 "Your balance resets to ... on ..."에 나온 날짜. 이 PR에 없으면 최근 PR의 댓글에서 찾는다.
 3. PR에 `@coderabbitai reviews remaining?`을 한 번 남겨 받은 답. 이 질문은 리뷰를 쓰지 않는다.
-4. 횟수 제한인데 시각을 모르면 1시간 뒤. 횟수는 정각에 초기화되지 않고 먼저 쓴 것부터 한 시간이 지나면 하나씩 돌아온다.
+4. 횟수 제한인데 시각을 모르거나 무응답이면 1시간 뒤. 횟수는 정각에 초기화되지 않고 먼저 쓴 것부터 한 시간이 지나면 하나씩 돌아온다.
+
+공개 저장소는 시간당 리뷰 횟수가 적다(#39에서는 1번). 리뷰 본문 끝의 "Included review availability"에 남은 횟수가 0이면, 마지막 리뷰에서 1시간이 지난 뒤에 요청한다.
 
 크레딧 부족인데 날짜를 모르면 추측하지 말고 알린다.
 
