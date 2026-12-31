@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 
 namespace aldex::plant {
 
@@ -30,9 +31,15 @@ class VirtualPlant {
 public:
   static constexpr std::int64_t kStepNs = 100'000;  // 0.1 ms
 
+  // The clock stops at its limit (292 years) instead of overflowing.
+  [[nodiscard]] static constexpr std::int64_t nextTimeNs(std::int64_t timeNs) noexcept {
+    constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
+    return timeNs > kMax - kStepNs ? kMax : timeNs + kStepNs;
+  }
+
   // One 0.1 ms step.
   void step() noexcept {
-    timeNs_ += kStepNs;
+    timeNs_ = nextTimeNs(timeNs_);
     constexpr double kAmbientC = 25.0;
     out_.heaterC = in_.heaterOn ? in_.heaterSetC : kAmbientC;
     out_.gateClosed = !in_.gateOpen;

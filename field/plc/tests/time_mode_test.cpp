@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -20,6 +21,7 @@
 #include "aldex/common/StepTableWords.hpp"
 #include "aldex/plant/ChamberModel.hpp"
 #include "aldex/plant/HeaterModel.hpp"
+#include "aldex/plant/VirtualPlant.hpp"
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/plc/VirtualField.hpp"
 
@@ -119,6 +121,15 @@ TEST_F(PLT04, TenPlantStepsPerPlcScan) {
   }
   EXPECT_EQ(openScans, 50);
   EXPECT_EQ(field->nowNs(), 300 * kNsPerMs);
+}
+
+TEST_F(PLT04, SimulationTimeStopsAtItsLimit) {
+  using plant::VirtualPlant;
+  constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
+  EXPECT_EQ(VirtualPlant::nextTimeNs(kMax - VirtualPlant::kStepNs - 1), kMax - 1);
+  EXPECT_EQ(VirtualPlant::nextTimeNs(kMax - VirtualPlant::kStepNs), kMax);
+  EXPECT_EQ(VirtualPlant::nextTimeNs(kMax - VirtualPlant::kStepNs + 1), kMax);
+  EXPECT_EQ(VirtualPlant::nextTimeNs(kMax), kMax);
 }
 
 // [3]
