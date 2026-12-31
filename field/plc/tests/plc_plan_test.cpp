@@ -1,4 +1,5 @@
 // Soft PLC: scan engine, function blocks, hard interlocks, pulse table, black box (W3).
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -17,18 +18,29 @@
 
 #include "aldex/common/IoMap.hpp"
 #include "aldex/common/PlcMemory.hpp"
+#include "aldex/common/StepTable.hpp"
+#include "aldex/common/StepTableWords.hpp"
+#include "aldex/plant/ChamberModel.hpp"
 #include "aldex/plant/VirtualPlant.hpp"
 #include "aldex/plc/FunctionBlocks.hpp"
 #include "aldex/plc/Interlocks.hpp"
+#include "aldex/plc/PulseSequencer.hpp"
 #include "aldex/plc/ScanStats.hpp"
 #include "aldex/plc/SoftPlc.hpp"
 #include "aldex/testing/Planned.hpp"
 
 using namespace aldex::plc;
+using aldex::common::fromWords;
+using aldex::common::kValveAld1;
+using aldex::common::kValveAld2;
+using aldex::common::stepTableChecksum;
+using aldex::common::toWords;
 using aldex::plant::PlantOutputs;
 using aldex::plant::VirtualPlant;
 
 namespace {
+
+constexpr std::uint16_t kPurgeAb = aldex::common::kValvePurgeA | aldex::common::kValvePurgeB;
 
 // The PLC with the real IO map and interlock table, driven the way a PC does it: by tag name,
 // straight into the PLC memory. No soft interlock is in between.
@@ -163,6 +175,68 @@ void expectNeverTogether(Output a, Output b, int id) {
   EXPECT_FALSE(both[at(a)]);
   EXPECT_FALSE(both[at(b)]);
 }
+
+// One Al2O3 cycle of the fast profile.
+aldex::common::StepTable makeTable(std::int32_t cycles) {
+  aldex::common::StepTable t;
+  t.steps[0] = {.valves = kValveAld1, .durationMs = 50};
+  t.steps[1] = {.valves = kPurgeAb, .durationMs = 600};
+  t.steps[2] = {.valves = kValveAld2, .durationMs = 50};
+  t.steps[3] = {.valves = kPurgeAb, .durationMs = 1000};
+  t.stepCount = 4;
+  t.cycles = cycles;
+  t.checksum = stepTableChecksum(t);
+  return t;
+}
+constexpr int kCycleMs = 1700;
+
+// The PLC with a downloaded table and ALD valves that take their time (PLT-02).
+class PLC04 : public PlcTest {
+protected:
+  void download(const aldex::common::StepTable& table) {
+    const auto words = toWords(table);
+    const auto start = static_cast<std::size_t>(io_.map.at("PM1.Pulse.Table").addr);
+    std::ranges::copy(words, plc_->memory().words().subspan(start).begin());
+  }
+  void run(const aldex::common::StepTable& table) {
+    download(table);
+    write("PM1.Pulse.Start", 1);
+  }
+  void useValves(double openMs, double closeMs) {
+    std::mt19937_64 rng(1);
+    const aldex::plant::ValveParams params{.openMs = openMs, .closeMs = closeMs, .spreadMs = 0.0};
+    valves_ = {aldex::plant::Valve(params, rng), aldex::plant::Valve(params, rng)};
+  }
+  // One millisecond of valves, then one scan. Counts how long each output and valve is open.
+  void step() {
+    for (int i = 0; i < 10; ++i) {
+      for (std::size_t v = 0; v < 2; ++v) {
+        valves_[v].step(plc_->outputs().aldOpen[v]);
+        openSteps_[v] += valves_[v].isOpen() ? 1 : 0;
+      }
+    }
+    sensors_.aldClosed = {!valves_[0].isOpen(), !valves_[1].isOpen()};
+    plc_->readInputs(sensors_);
+    plc_->execute();
+    for (std::size_t v = 0; v < 2; ++v) onScans_[v] += plc_->outputs().aldOpen[v] ? 1 : 0;
+  }
+  void steps(int count) {
+    for (int i = 0; i < count; ++i) step();
+  }
+  [[nodiscard]] PulseState state() const { return plc_->pulses().state(); }
+  [[nodiscard]] bool safe() const {
+    const auto& out = plc_->outputs();
+    return !out.aldOpen[0] && !out.aldOpen[1] && out.purgeOpen[0] && out.purgeOpen[1];
+  }
+
+  PlantOutputs sensors_;
+  std::mt19937_64 rng_{1};
+  aldex::plant::ValveParams params_{.openMs = 0.1, .closeMs = 0.1, .spreadMs = 0.0};
+  std::array<aldex::plant::Valve, 2> valves_{aldex::plant::Valve(params_, rng_),
+                                             aldex::plant::Valve(params_, rng_)};
+  std::array<int, 2> onScans_{};
+  std::array<int, 2> openSteps_{};
+};
 
 std::string withCrc(const std::string& body) {
   std::ostringstream text;
@@ -582,19 +656,251 @@ TEST(PLC03, RandomCommandsNeverProduceForbiddenOutputs) {
 }
 
 // PLC-04 ALD pulse table
-TEST(PLC04, PulseWidthIsWithinOneScan) {
-  ALDEX_PLANNED("W3", "a 50 ms pulse is 50 ms, step edges on 1 ms scans");
+TEST_F(PLC04, PulseWidthIsWithinOneScan) {
+  run(makeTable(2));
+  // What every scan of both cycles has to send out.
+  for (int ms = 0; ms < 2 * kCycleMs; ++ms) {
+    step();
+    const int t = ms % kCycleMs;
+    const auto& out = plc_->outputs();
+    ASSERT_EQ(out.aldOpen[0], t < 50) << ms;
+    ASSERT_EQ(out.aldOpen[1], t >= 650 && t < 700) << ms;
+    ASSERT_EQ(out.purgeOpen[0], !out.aldOpen[0] && !out.aldOpen[1]) << ms;
+    ASSERT_EQ(read("PM1.Pulse.Cycle"), ms / kCycleMs) << ms;
+    ASSERT_EQ(read("PM1.Pulse.State"), 1) << ms;
+  }
+  EXPECT_EQ(onScans_[0], 100);
+  EXPECT_EQ(onScans_[1], 100);
 }
-TEST(PLC04, ChecksumMismatchIsRejected) {
-  ALDEX_PLANNED("W3", "the table does not run and an alarm code is set");
+TEST_F(PLC04, WordsKeepTheWholeTable) {
+  aldex::common::StepTable table = makeTable(40);
+  table.steps[63] = {.valves = 0xABCD, .durationMs = 0x12345678};
+  const aldex::common::StepTable back = fromWords(toWords(table));
+  EXPECT_EQ(back.steps, table.steps);
+  EXPECT_EQ(back.stepCount, 4);
+  EXPECT_EQ(back.cycles, 40);
+  EXPECT_EQ(back.checksum, table.checksum);
 }
-TEST(PLC04, DoneIsSetAfterTargetCycles) { ALDEX_PLANNED("W3", "40 cycles, then the Done bit"); }
-TEST(PLC04, AbortClosesAldValvesAndOpensPurge) {
-  ALDEX_PLANNED("W3", "safe state within one scan");
+TEST_F(PLC04, LeadTimesRemoveTheValveDelayFromThePulse) {
+  // Opens after 3 ms, shuts after 7: without a correction the gas flows 4 ms too long.
+  useValves(3.0, 7.0);
+  run(makeTable(3));
+  steps(3 * kCycleMs + 20);
+  EXPECT_EQ(openSteps_[0], 3 * 540);
+  EXPECT_EQ(openSteps_[1], 3 * 540);
+  for (const PulseRecord& p : plc_->pulses().pulses()) EXPECT_EQ(p.widthErrorMs, 4);
+
+  for (const auto& [openMs, closeMs] : {std::pair{3, 7}, std::pair{7, 3}, std::pair{4, 4}}) {
+    SCOPED_TRACE(openMs);
+    start(loadInterlocks(ALDEX_INTERLOCKS_YAML));
+    useValves(openMs, closeMs);
+    openSteps_ = {};
+    for (const std::string valve : {"ALD1", "ALD2"}) {
+      write("PM1.Valve." + valve + ".OpenLead", openMs);
+      write("PM1.Valve." + valve + ".CloseLead", closeMs);
+    }
+    run(makeTable(3));
+    steps(3 * kCycleMs + 20);
+    EXPECT_EQ(openSteps_[0], 3 * 500);
+    EXPECT_EQ(openSteps_[1], 3 * 500);
+    const auto pulses = plc_->pulses().pulses();
+    ASSERT_EQ(pulses.size(), 6U);
+    for (const PulseRecord& p : pulses) EXPECT_EQ(p.widthErrorMs, 0);
+    // The gap between the pulses is right too, not only their length.
+    EXPECT_EQ(pulses[1].openedAt - pulses[0].closedAt, 600);
+    EXPECT_EQ(pulses[2].openedAt - pulses[1].closedAt, 1000);
+    EXPECT_EQ(pulses[2].cycle, 2);
+  }
 }
-TEST(PLC04, EachPulseIsRecorded) {
-  ALDEX_PLANNED("W3",
-                "table received, output on and off, limit switch times, width error, interlock ID");
+TEST_F(PLC04, ChecksumMismatchIsRejected) {
+  auto table = makeTable(40);
+  table.steps[0].durationMs = 51;  // one word damaged on the way
+  run(table);
+  steps(100);
+  EXPECT_EQ(state(), PulseState::Rejected);
+  EXPECT_EQ(read("PM1.Pulse.Alarm"), 1);
+  EXPECT_EQ(read("PM1.Pulse.Done"), 0);
+  EXPECT_EQ(onScans_[0] + onScans_[1], 0);
+
+  // A good table needs a new start, and clears the alarm.
+  download(makeTable(40));
+  steps(5);
+  EXPECT_EQ(state(), PulseState::Rejected);
+  write("PM1.Pulse.Start", 0);
+  steps(1);
+  write("PM1.Pulse.Start", 1);
+  steps(1);
+  EXPECT_EQ(state(), PulseState::Running);
+  EXPECT_EQ(read("PM1.Pulse.Alarm"), 0);
+}
+TEST_F(PLC04, UnusableTableIsRejected) {
+  using Table = aldex::common::StepTable;
+  const std::vector<std::pair<void (*)(Table&), int>> cases{
+      {[](Table& t) { t.stepCount = 0; }, 2},
+      {[](Table& t) { t.stepCount = 65; }, 1},  // no row 65 to take a checksum of
+      {[](Table& t) { t.stepCount = -1; }, 1},
+      {[](Table& t) { t.cycles = 0; }, 2},
+      {[](Table& t) { t.cycles = 32'768; }, 2},
+      {[](Table& t) { t.steps[1].durationMs = 0; }, 2},
+      {[](Table& t) { t.steps[1].durationMs = -5; }, 2},
+      {[](Table& t) { t.steps[1].valves = 16; }, 2},
+      {[](Table& t) { t.steps[0].valves = kValveAld1 | kValveAld2; }, 2},
+  };
+  for (std::size_t i = 0; i < cases.size(); ++i) {
+    SCOPED_TRACE(i);
+    start(loadInterlocks(ALDEX_INTERLOCKS_YAML));
+    Table table = makeTable(40);
+    cases[i].first(table);
+    table.checksum = stepTableChecksum(table);
+    run(table);
+    steps(5);
+    EXPECT_EQ(state(), PulseState::Rejected);
+    EXPECT_EQ(read("PM1.Pulse.Alarm"), cases[i].second);
+  }
+  // Lead times that would swallow the pulse, or make no sense.
+  for (const auto& [openMs, closeMs] :
+       {std::pair{0, 50}, std::pair{50, 0}, std::pair{-1, 0}, std::pair{0, 101}}) {
+    start(loadInterlocks(ALDEX_INTERLOCKS_YAML));
+    write("PM1.Valve.ALD1.OpenLead", openMs);
+    write("PM1.Valve.ALD1.CloseLead", closeMs);
+    run(makeTable(40));
+    steps(5);
+    EXPECT_EQ(read("PM1.Pulse.Alarm"), 2) << openMs << ' ' << closeMs;
+  }
+}
+TEST_F(PLC04, VeryLongStepsDoNotOverflow) {
+  auto table = makeTable(1);
+  table.steps[1].durationMs = std::numeric_limits<std::int32_t>::max();
+  table.checksum = stepTableChecksum(table);
+  write("PM1.Valve.ALD1.OpenLead", 3);
+  run(table);
+  steps(200);
+  EXPECT_EQ(state(), PulseState::Running);
+  EXPECT_EQ(onScans_[0], 53);  // opened 3 ms early, shut on time
+}
+TEST_F(PLC04, DoneIsSetAfterTargetCycles) {
+  run(makeTable(40));
+  steps(40 * kCycleMs);
+  EXPECT_EQ(read("PM1.Pulse.Done"), 0);  // the last step is still running
+  steps(1);
+  EXPECT_EQ(read("PM1.Pulse.Done"), 1);
+  EXPECT_EQ(read("PM1.Pulse.Cycle"), 40);
+  EXPECT_TRUE(safe());
+  EXPECT_EQ(plc_->pulses().pulses().size(), 80U);
+  steps(2 * kCycleMs);  // Start is still 1: it does not run again by itself
+  EXPECT_EQ(onScans_[0], 40 * 50);
+  write("PM1.Pulse.Start", 0);
+  steps(1);
+  write("PM1.Pulse.Start", 1);
+  steps(1);
+  EXPECT_EQ(read("PM1.Pulse.Done"), 0);
+  EXPECT_EQ(read("PM1.Pulse.Cycle"), 0);
+}
+TEST_F(PLC04, NewTableWaitsForTheNextStart) {
+  run(makeTable(2));
+  steps(10);
+  auto other = makeTable(1);
+  other.steps[0].durationMs = 5;
+  other.checksum = stepTableChecksum(other);
+  download(other);
+  steps(2 * kCycleMs);
+  EXPECT_EQ(onScans_[0], 100);
+}
+TEST_F(PLC04, AbortClosesAldValvesAndOpensPurge) {
+  run(makeTable(40));
+  steps(25);
+  ASSERT_TRUE(plc_->outputs().aldOpen[0]);
+  write("PM1.Pulse.Abort", 1);
+  write("PM1.Valve.ALD1.Open", 1);  // a hand command does not undo it either
+  steps(1);
+  EXPECT_TRUE(safe());
+  EXPECT_EQ(read("PM1.Pulse.State"), 3);
+  EXPECT_EQ(read("PM1.Pulse.Done"), 0);
+  EXPECT_EQ(read("PM1.Pulse.Alarm"), 0);  // asked for, not a fault
+  write("PM1.Pulse.Start", 0);
+  steps(1);
+  write("PM1.Pulse.Start", 1);  // no start while Abort is on
+  steps(100);
+  EXPECT_TRUE(safe());
+  EXPECT_EQ(onScans_[0], 25);
+}
+TEST_F(PLC04, InterlockDuringTheRunGoesToTheSafeState) {
+  run(makeTable(40));
+  steps(649);
+  sensors_.aldClosed[0] = false;
+  valves_[0] = aldex::plant::Valve({.openMs = 0.1, .closeMs = 1000.0, .spreadMs = 0.0}, rng_);
+  for (int i = 0; i < 10; ++i) valves_[0].step(true);  // ALD1 is stuck open
+  steps(1);
+  ASSERT_EQ(state(), PulseState::Running);
+  steps(1);  // ALD2 is due, PLC-IL-07 says no
+  EXPECT_TRUE(safe());
+  EXPECT_EQ(state(), PulseState::Aborted);
+  EXPECT_EQ(read("PM1.Pulse.Alarm"), 3);
+  EXPECT_EQ(read("PLC.Interlock.LastId"), 7);
+  steps(100);
+  EXPECT_TRUE(safe());
+  EXPECT_EQ(onScans_[1], 0);
+}
+TEST_F(PLC04, UnusableInterlocksStopTheFirstPulse) {
+  start(loadInterlocks("no_such_file.yaml"));
+  run(makeTable(40));
+  steps(100);
+  EXPECT_EQ(state(), PulseState::Aborted);
+  EXPECT_EQ(onScans_[0] + onScans_[1], 0);
+}
+TEST_F(PLC04, EachPulseIsRecorded) {
+  useValves(3.0, 4.0);
+  steps(100);
+  run(makeTable(1));
+  steps(kCycleMs);
+  const auto pulses = plc_->pulses().pulses();
+  ASSERT_EQ(pulses.size(), 2U);
+  const PulseRecord& p = pulses[1];
+  EXPECT_EQ(p.valve, 1);
+  EXPECT_EQ(p.cycle, 1);
+  EXPECT_EQ(p.tableAt, 100);  // scan numbers from 0
+  EXPECT_EQ(p.onAt, 750);
+  EXPECT_EQ(p.openedAt, 753);
+  EXPECT_EQ(p.offAt, 800);
+  EXPECT_EQ(p.closedAt, 804);
+  EXPECT_EQ(p.targetMs, 50);
+  EXPECT_TRUE(p.hasWidth);
+  EXPECT_EQ(p.widthErrorMs, 1);
+  EXPECT_EQ(p.interlockId, 0);
+}
+TEST_F(PLC04, ValveThatNeverOpensIsRecordedAsMissing) {
+  useValves(1000.0, 1.0);
+  run(makeTable(1));
+  steps(60);
+  const auto pulses = plc_->pulses().pulses();
+  ASSERT_EQ(pulses.size(), 1U);
+  EXPECT_EQ(pulses[0].openedAt, PulseRecord::kNever);
+  EXPECT_EQ(pulses[0].offAt, 50);
+  EXPECT_EQ(pulses[0].widthErrorMs, -50);
+}
+TEST_F(PLC04, ValveThatNeverClosesHasNoWidth) {
+  useValves(1.0, 5000.0);
+  auto table = makeTable(2);
+  table.steps[2].valves = kPurgeAb;  // ALD1 only, so nothing else stops the run
+  table.checksum = stepTableChecksum(table);
+  run(table);
+  steps(kCycleMs + 10);
+  const auto pulses = plc_->pulses().pulses();
+  ASSERT_EQ(pulses.size(), 1U);
+  EXPECT_EQ(pulses[0].closedAt, PulseRecord::kNever);
+  EXPECT_FALSE(pulses[0].hasWidth);
+}
+TEST_F(PLC04, BlockedPulseNamesTheInterlock) {
+  sensors_.aldClosed = {true, true};
+  valves_[1] = aldex::plant::Valve({.openMs = 0.1, .closeMs = 1000.0, .spreadMs = 0.0}, rng_);
+  for (int i = 0; i < 10; ++i) valves_[1].step(true);  // ALD2 is stuck open
+  run(makeTable(1));
+  steps(5);
+  const auto pulses = plc_->pulses().pulses();
+  ASSERT_EQ(pulses.size(), 1U);
+  EXPECT_EQ(pulses[0].valve, 0);
+  EXPECT_EQ(pulses[0].onAt, PulseRecord::kNever);
+  EXPECT_EQ(pulses[0].interlockId, 7);
 }
 
 // PLC-07 watchdog and gate feedback (PMC spec 5.2)
