@@ -36,6 +36,6 @@ SEC ?= 60
 exp:
 	@test "$(E)" = E16 || { echo "사용법: make exp E=E16 [SEC=60]" >&2; exit 1; }
 	cmake -S . -B build-exp -DCMAKE_BUILD_TYPE=Release && cmake --build build-exp -j --target aldex_scan_bench
-	build-exp/field/aldex_scan_bench common/io_map.csv $(SEC)
+	build-exp/field/aldex_scan_bench common/io_map.csv field/plc/interlocks.yaml $(SEC)
 clean:
 	rm -rf build build-asan build-lint build-exp

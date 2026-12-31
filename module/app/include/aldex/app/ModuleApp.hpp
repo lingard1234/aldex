@@ -6,6 +6,7 @@
 #include "aldex/common/SimDriver.hpp"
 #include "aldex/ipc/Protocol.hpp"
 #include "aldex/plant/VirtualPlant.hpp"
+#include "aldex/plc/Interlocks.hpp"
 #include "aldex/plc/SoftPlc.hpp"
 #include "aldex/pmc/PMCController.hpp"
 #include "aldex/pmc/TagService.hpp"
@@ -19,8 +20,8 @@ public:
   static constexpr int kStepsPerScan = 10;  // 0.1 ms plant step
 
   // Throws std::invalid_argument if the map lacks a needed tag or cannot hold the setpoint. map
-  // must outlive the app.
-  explicit ModuleApp(const common::IoMap& map);
+  // must outlive the app. A bad interlock table does not stop the start: see SoftPlc.
+  ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks);
 
   // 10 ms: 10 PLC scans with 10 plant steps each, then one PMC tick.
   void tick();

@@ -1,5 +1,5 @@
 // E16: runs the PLC scan against the real clock and prints how well the 1 ms period was kept.
-// Usage: aldex_scan_bench <io_map.csv> <seconds>
+// Usage: aldex_scan_bench <io_map.csv> <interlocks.yaml> <seconds>
 // This is a measurement tool. The PLC itself never reads the clock (ADR-003).
 #include <chrono>
 #include <cstddef>
@@ -15,6 +15,7 @@
 
 #include "aldex/common/IoMap.hpp"
 #include "aldex/plant/VirtualPlant.hpp"
+#include "aldex/plc/Interlocks.hpp"
 #include "aldex/plc/ScanStats.hpp"
 #include "aldex/plc/SoftPlc.hpp"
 
@@ -39,8 +40,9 @@ void waitUntil(Clock::time_point release, std::chrono::microseconds spin) {
   }
 }
 
-ScanSummary measure(const aldex::common::IoMap& map, int seconds, std::chrono::microseconds spin) {
-  const auto plc = std::make_unique<aldex::plc::SoftPlc>(map);
+ScanSummary measure(const aldex::common::IoMap& map, const aldex::plc::InterlockTable& interlocks,
+                    int seconds, std::chrono::microseconds spin) {
+  const auto plc = std::make_unique<aldex::plc::SoftPlc>(map, interlocks);
   aldex::plant::VirtualPlant plant;
   const int scans = seconds * kScansPerSecond;
   ScanStats stats(static_cast<std::size_t>(scans));
@@ -68,8 +70,10 @@ void printRow(const std::string& name, const ScanSummary& s) {
 }
 
 int run(int argc, char** argv) {
-  if (argc != 3) throw std::runtime_error("usage: aldex_scan_bench <io_map.csv> <seconds>");
-  const std::string arg = argv[2];
+  if (argc != 4) {
+    throw std::runtime_error("usage: aldex_scan_bench <io_map.csv> <interlocks.yaml> <seconds>");
+  }
+  const std::string arg = argv[3];
   std::size_t parsed = 0;
   const int seconds = std::stoi(arg, &parsed);
   // stoi stops at the first non-digit, so "1.5" would silently measure 1 second.
@@ -79,14 +83,17 @@ int run(int argc, char** argv) {
   std::ifstream csv(argv[1]);
   const aldex::common::IoMapResult io = aldex::common::loadIoMap(csv);
   if (!io.ok()) throw std::runtime_error(std::string(argv[1]) + ": " + io.errors.front());
+  const aldex::plc::InterlockTable interlocks = aldex::plc::loadInterlocks(argv[2]);
+  if (!interlocks.ok()) throw std::runtime_error(interlocks.errors.front());
 
   std::cout << std::fixed << std::setprecision(2)
             << "| 대기 방식 | 스캔 수 | 실행 평균 µs | 실행 p95 µs | 실행 p99 µs | 실행 최대 µs | "
                "지터 p50 µs "
                "| 지터 p95 µs | 지터 p99 µs | 지터 최대 µs | 오버런 | Deadline Miss |\n"
             << "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";
-  printRow("sleep_until", measure(io.map, seconds, std::chrono::microseconds(0)));
-  printRow("sleep_until + 200 µs 스핀", measure(io.map, seconds, std::chrono::microseconds(200)));
+  printRow("sleep_until", measure(io.map, interlocks, seconds, std::chrono::microseconds(0)));
+  printRow("sleep_until + 200 µs 스핀",
+           measure(io.map, interlocks, seconds, std::chrono::microseconds(200)));
   return 0;
 }
 
