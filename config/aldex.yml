@@ -8,7 +8,7 @@ module:
   command_port: 7101
   state_port: 7102
   state_period_ms: 100 # 10의 배수. 시뮬레이션 시간 기준
-  time_mode: virtual # realtime은 아직 없다
+  time_mode: virtual # realtime은 1 ms 주기를 잴 때만. 결과가 실행마다 다르다
   speed: 1 # 1, 10, 100배. 결과는 같고 기다리는 시간만 줄어든다
   seed: 42
 ctc:

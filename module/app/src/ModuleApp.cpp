@@ -22,19 +22,33 @@ constexpr std::array<std::pair<std::string_view, pmc::Cmd>, 7> kCommands{{
 
 }  // namespace
 
-ModuleApp::ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks)
+ModuleApp::ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks, plant::TimeMode mode)
     : field_(map, std::move(interlocks)),
-      driver_(field_.plc().memory()),
+      driver_(field_.plc().memory(), &plcLock_),
       tags_(map, driver_),
       pm1_("PM1", tags_) {
   (void)driver_.connect();  // SimDriver in the same process is always reachable
+  if (mode == plant::TimeMode::Realtime) {
+    realtime_.emplace(field_.plc(), field_.plant(), plcLock_);
+  }
 }
 
 void ModuleApp::tick() {
-  for (int scan = 0; scan < kScansPerTick; ++scan) field_.scan();
+  if (realtime_) {
+    // The PLC scans on its own clock. If the OS stalls it, polling now would read registers from
+    // before the last tick's commands, such as the cycle count of the previous wafer.
+    realtime_->waitForScan();
+  } else {
+    for (int scan = 0; scan < kScansPerTick; ++scan) field_.scan();
+  }
   // With SimDriver this cannot fail. PIF-03 / PIF-05 handle a lost PLC.
   (void)tags_.poll();
   pm1_.tick(kTickMs);
+}
+
+std::optional<plc::RealtimeReport> ModuleApp::stopRealtime() {
+  if (!realtime_) return std::nullopt;
+  return realtime_->stop();
 }
 
 ipc::Bytes ModuleApp::handle(const ipc::Frame& frame) {

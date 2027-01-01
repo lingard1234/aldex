@@ -18,6 +18,7 @@
 | W1 | PM 상태 머신 무작위 명령 (PMC 명세 2장) | [`pm_random_test.cpp`](../module/pmc/tests/pm_random_test.cpp) | 1 (구현) |
 | W2 | 물리 모델, 고장 주입 (PLT-01, 02, 05, 06) | [`plant_plan_test.cpp`](../field/plant/tests/plant_plan_test.cpp) | 31 (28 구현) |
 | W2 | 가상 시간, 배속, 로그 헤더 (PLT-04의 1, 3, 4) | [`time_mode_test.cpp`](../field/plc/tests/time_mode_test.cpp) | 6 (구현) |
+| W2 | 실제 시간 모드 (PLT-04의 2) | [`realtime_test.cpp`](../field/plc/tests/realtime_test.cpp) | 6 (구현) |
 | W2 | 레시피 변환과 실행 (PMC-01) | [`recipe_test.cpp`](../module/pmc/tests/recipe_test.cpp), [`recipe_run_test.cpp`](../module/app/tests/recipe_run_test.cpp) | 27 (구현) |
 | W2~W4 | PC와 PLC 통신 (PIF-01~05) | [`plc_interface_plan_test.cpp`](../module/pmc/tests/plc_interface_plan_test.cpp) | 27 |
 | W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 67 (52 구현) |
@@ -52,7 +53,7 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 
 | 검증 목표 | 재는 값 | 실험 | 필요한 기능 |
 | --- | --- | --- | --- |
-| 1 ms 주기 | 실행 시간 평균과 최대, 지터, 오버런, Deadline Miss | [E16](experiments/E16.md) (측정 도구 있음) | PLC-01, 실제 프로그램 측정은 PLT-04 |
+| 1 ms 주기 | 실행 시간 평균과 최대, 지터, 오버런, Deadline Miss | [E16](experiments/E16.md) (측정 도구 있음) | PLC-01, PLT-04 |
 | 밸브 응답, 펄스와 퍼지 시간 | 명령부터 개폐까지, 시간 오차 P50, P95, P99 | E6 | PLT-02, PLC-04, PMC-05 |
 | 온도 정확도 | 오버슈트, 정착 시간, 정상 상태 RMS, On/Off, PID, Cascade 비교 | E8 | PLT-01, PLC-05, PMC-03 |
 | 압력, 유량 정확도 | 펄스 중 최대 편차, 정착 시간 | E9, E10 | PLT-02, PLC-05, PMC-04 |

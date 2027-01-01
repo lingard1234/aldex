@@ -1,5 +1,6 @@
 // Module process. Usage: aldex_module [config file]
 #include <chrono>
+#include <csignal>
 #include <cstdint>
 #include <exception>
 #include <fstream>
@@ -19,12 +20,26 @@
 
 namespace {
 
+volatile std::sig_atomic_t stopRequested = 0;
+
+void requestStop(int /*signal*/) { stopRequested = 1; }
+
+// The numbers of E16, measured in the real program.
+void printTiming(const aldex::plc::RealtimeReport& r) {
+  std::cout << "Module: scans=" << r.scan.scans << " exec_us mean=" << r.scan.execMeanUs
+            << " p95=" << r.scan.execP95Us << " p99=" << r.scan.execP99Us
+            << " max=" << r.scan.execMaxUs << " jitter_us p50=" << r.scan.jitterP50Us
+            << " p95=" << r.scan.jitterP95Us << " p99=" << r.scan.jitterP99Us
+            << " max=" << r.scan.jitterMaxUs << " overruns=" << r.scan.overruns
+            << " deadline_misses=" << r.scan.deadlineMisses
+            << " lock_wait_max_us=" << r.lockWaitMaxUs << '\n'
+            << std::flush;
+}
+
 int run(int argc, char** argv) {
   const aldex::app::Config config = aldex::app::loadConfig(argc > 1 ? argv[1] : "config/aldex.yml");
   std::cout << "Module: " << aldex::plant::logHeader(config.time.settings) << '\n' << std::flush;
   if (!config.time.warning.empty()) std::cerr << "Module: warning: " << config.time.warning << '\n';
-  if (config.time.settings.mode == aldex::plant::TimeMode::Realtime)
-    throw std::runtime_error("time_mode realtime is not built yet, use virtual");
   std::ifstream csv(config.ioMap);
   if (!csv) throw std::runtime_error("cannot open " + config.ioMap.string());
   const aldex::common::IoMapResult io = aldex::common::loadIoMap(csv);
@@ -48,7 +63,8 @@ int run(int argc, char** argv) {
     std::cerr << "Module: hard interlocks unusable, all dangerous outputs stay off\n";
 
   // On the heap: too big for the stack.
-  const auto app = std::make_unique<aldex::app::ModuleApp>(io.map, std::move(interlocks));
+  const auto app = std::make_unique<aldex::app::ModuleApp>(io.map, std::move(interlocks),
+                                                           config.time.settings.mode);
   if (!app->loadRecipe(recipe.recipe)) throw std::runtime_error("cannot load the recipe");
   aldex::ipc::FrameServer commands(config.commandPort);
   aldex::ipc::FrameServer states(config.statePort);
@@ -60,8 +76,11 @@ int run(int argc, char** argv) {
   // The wall clock only paces the loop, speed only shortens the wait. All logic counts ticks.
   const std::chrono::microseconds wait(aldex::app::ModuleApp::kTickMs * 1000 /
                                        config.time.settings.speed);
+  // Ctrl+C and kill end the loop, so the timing of a realtime run is printed.
+  (void)std::signal(SIGINT, requestStop);
+  (void)std::signal(SIGTERM, requestStop);
   auto next = std::chrono::steady_clock::now();
-  for (std::uint32_t tick = 0;; ++tick) {
+  for (std::uint32_t tick = 0; stopRequested == 0; ++tick) {
     app->tick();
     commands.service([&](const aldex::ipc::Frame& frame) { return app->handle(frame); });
     states.service([](const aldex::ipc::Frame&) { return aldex::ipc::Bytes{}; });
@@ -71,6 +90,8 @@ int run(int argc, char** argv) {
     next += wait;
     std::this_thread::sleep_until(next);
   }
+  if (const auto report = app->stopRealtime()) printTiming(*report);
+  return 0;
 }
 
 }  // namespace
