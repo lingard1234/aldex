@@ -30,7 +30,12 @@ RealtimeLoop::RealtimeLoop(SoftPlc& plc, plant::VirtualPlant& plant, std::mutex&
     : plc_(plc), plant_(plant), plcLock_(plcLock), fromPlant_(plant.read()) {
   const Clock::time_point start = Clock::now();
   plantThread_ = std::thread([this, start] { runPlant(start); });
-  plcThread_ = std::thread([this, start] { runPlc(start); });
+  try {
+    plcThread_ = std::thread([this, start] { runPlc(start); });
+  } catch (...) {
+    stop();  // no destructor runs for a half-built loop, and a thread left running ends the program
+    throw;
+  }
 }
 
 RealtimeLoop::~RealtimeLoop() { stop(); }

@@ -152,14 +152,20 @@ TEST_F(PLT04Realtime, WaitForScanReturnsAfterAWholeNewScan) {
 
 // A scan held up by the lock counts as slow, and the report says the lock did it.
 TEST_F(PLT04Realtime, ReportShowsTheLockWait) {
-  const auto loop = start();
-  loop->waitForScan();
-  {
-    const std::scoped_lock hold(lock_);
-    std::this_thread::sleep_for(30ms);
-  }
-  loop->waitForScan();
-  const plc::RealtimeReport report = loop->stop();
+  // The OS may stall the PLC before it reaches the lock. Then nothing waited, so try again.
+  std::unique_ptr<plc::RealtimeLoop> loop;
+  plc::RealtimeReport report;
+  const auto deadline = Clock::now() + 10s;
+  do {
+    loop = start();
+    loop->waitForScan();
+    {
+      const std::scoped_lock hold(lock_);
+      std::this_thread::sleep_for(30ms);
+    }
+    loop->waitForScan();
+    report = loop->stop();
+  } while (report.lockWaitMaxUs <= 10'000.0 && Clock::now() < deadline);
   EXPECT_GT(report.lockWaitMaxUs, 10'000.0);
   EXPECT_GE(report.scan.execMaxUs, report.lockWaitMaxUs);
   EXPECT_GT(report.scan.overruns, 0U);
