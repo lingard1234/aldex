@@ -1,5 +1,5 @@
 add_library(aldex_plant plant/src/HeaterModel.cpp plant/src/ChamberModel.cpp
-  plant/src/TimeMode.cpp)
+  plant/src/TimeMode.cpp plant/src/FaultInjector.cpp)
 target_include_directories(aldex_plant PUBLIC plant/include)
 target_link_libraries(aldex_plant PRIVATE yaml-cpp::yaml-cpp aldex_warnings)
 
@@ -11,7 +11,8 @@ target_link_libraries(aldex_plc PUBLIC aldex_common aldex_plant
   PRIVATE yaml-cpp::yaml-cpp Threads::Threads aldex_warnings)
 
 # Tests planned from the spec.
-add_executable(field_tests plant/tests/plant_plan_test.cpp plc/tests/plc_plan_test.cpp
+add_executable(field_tests plant/tests/plant_plan_test.cpp
+  plant/tests/fault_injector_test.cpp plc/tests/plc_plan_test.cpp
   plc/tests/time_mode_test.cpp plc/tests/realtime_test.cpp)
 target_link_libraries(field_tests PRIVATE aldex_plant aldex_testing aldex_warnings GTest::gtest_main)
 target_compile_definitions(field_tests PRIVATE

@@ -16,7 +16,8 @@
 | 주차 | 대상 (기능 ID) | 파일 | 개수 |
 | --- | --- | --- | --- |
 | W1 | PM 상태 머신 무작위 명령 (PMC 명세 2장) | [`pm_random_test.cpp`](../module/pmc/tests/pm_random_test.cpp) | 1 (구현) |
-| W2 | 물리 모델, 고장 주입 (PLT-01, 02, 05, 06) | [`plant_plan_test.cpp`](../field/plant/tests/plant_plan_test.cpp) | 31 (28 구현) |
+| W2 | 물리 모델, 센서 프로필 (PLT-01, 02, 05) | [`plant_plan_test.cpp`](../field/plant/tests/plant_plan_test.cpp) | 29 (28 구현) |
+| W2 | 고장 주입기 (PLT-06의 1, 3) | [`fault_injector_test.cpp`](../field/plant/tests/fault_injector_test.cpp) | 13 (구현) |
 | W2 | 가상 시간, 배속, 로그 헤더 (PLT-04의 1, 3, 4) | [`time_mode_test.cpp`](../field/plc/tests/time_mode_test.cpp) | 6 (구현) |
 | W2 | 실제 시간 모드 (PLT-04의 2) | [`realtime_test.cpp`](../field/plc/tests/realtime_test.cpp) | 6 (구현) |
 | W2 | 레시피 변환과 실행 (PMC-01) | [`recipe_test.cpp`](../module/pmc/tests/recipe_test.cpp), [`recipe_run_test.cpp`](../module/app/tests/recipe_run_test.cpp) | 27 (구현) |
@@ -35,6 +36,7 @@
 
 | 주차 | 대상 | 확인할 것 |
 | --- | --- | --- |
+| W2 | 고장 주입 연결 (PLT-06의 2, 4) | 시나리오 파일(yaml)과 CLI로 넣은 고장이 Module에서 돈다, 잘못된 파일은 이유와 함께 거절, 같은 시드면 같은 랜덤 고장 0~3개 |
 | W6 | MMI (UI-01, 02, 04) | CTC가 끊기면 조작 버튼 비활성, 원인이 남은 알람은 CLEAR 거절 사유 표시, 데이터가 빠진 구간은 선을 끊어 표시. ViewModel만 테스트 |
 | W7 | HSMS, SECS-II (GEM-01~05) | 임의 메시지를 인코딩하고 디코딩하면 원본과 같음, T3·T7 초과 처리, Local 상태에서 원격 명령 거절 |
 | W7 | MES (MES-01, 02) | 같은 이벤트를 두 번 받아도 한 번만 저장, 순서가 뒤바뀐 이벤트 정렬, HCACK 거절 처리 |

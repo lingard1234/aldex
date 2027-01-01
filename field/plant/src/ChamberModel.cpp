@@ -20,8 +20,9 @@ constexpr double kMaxValveMs = 1000.0;
 constexpr double kMaxSccm = 100'000.0;
 constexpr double kMinVolumeL = 0.001;
 constexpr double kMaxVolumeL = 1000.0;
+constexpr double kAtmosphereTorr = 760.0;
 // 1 sccm is 1 cm3 per minute of gas at 0 C and 760 Torr.
-constexpr double kTorrLPerSPerSccm = 760.0 / 1000.0 / 60.0;
+constexpr double kTorrLPerSPerSccm = kAtmosphereTorr / 1000.0 / 60.0;
 
 // 0..max. NaN becomes 0, so one bad PLC value cannot stay in the integration.
 double limited(double value, double max) noexcept {
@@ -149,12 +150,14 @@ Valve::Valve(const ValveParams& params, std::mt19937_64& rng)
     : openSteps_(delaySteps(params.openMs, params.spreadMs, rng)),
       closeSteps_(delaySteps(params.closeMs, params.spreadMs, rng)) {}
 
-void Valve::step(bool openCommand) noexcept {
-  if (openCommand == open_) {
+void Valve::step(bool openCommand, const ValveFaults& faults) noexcept {
+  const bool stuck = openCommand ? faults.stuckClosed : faults.stuckOpen;
+  if (openCommand == open_ || stuck) {
     waited_ = 0;
     return;
   }
-  if (++waited_ < (openCommand ? openSteps_ : closeSteps_)) return;
+  const auto extraSteps = static_cast<int>(std::lround(faults.extraDelayMs / kStepMs));
+  if (++waited_ < (openCommand ? openSteps_ : closeSteps_) + extraSteps) return;
   waited_ = 0;
   open_ = openCommand;
   if (!open_) ++cycles_;
@@ -165,13 +168,13 @@ Mfc::Mfc(const MfcParams& params, std::mt19937_64& rng)
       errorSccm_(
           std::uniform_real_distribution<double>(-params.accuracySccm, params.accuracySccm)(rng)) {}
 
-void Mfc::step(double setSccm) noexcept {
+void Mfc::step(double setSccm, double loss) noexcept {
   const double wanted = limited(setSccm, params_.fullScaleSccm);
   // 0 passes the deadband, or a small flow could never be shut off.
   if (wanted == 0.0 || std::abs(wanted - setSccm_) > params_.deadbandSccm) setSccm_ = wanted;
   const double target =
       setSccm_ == 0.0 ? 0.0 : limited(setSccm_ + errorSccm_, params_.fullScaleSccm);
-  flowSccm_ += (target - flowSccm_) * kStepMs / params_.tauMs;
+  flowSccm_ += (target * (1.0 - loss) - flowSccm_) * kStepMs / params_.tauMs;
 }
 
 ChamberModel::ChamberModel(const ChamberParams& params, std::uint64_t seed)
@@ -181,23 +184,28 @@ ChamberModel::ChamberModel(const ChamberParams& params, std::uint64_t seed)
       purgeValves_{Valve(params.valve, rng_), Valve(params.valve, rng_)},
       aldValves_{Valve(params.valve, rng_), Valve(params.valve, rng_)} {}
 
-void ChamberModel::step(const ChamberInputs& in) noexcept {
+void ChamberModel::step(const ChamberInputs& in, const ChamberFaults& faults) noexcept {
   // Pressure first: this step runs with the flows and valve positions it started with.
   double inflowSccm = 0.0;
   for (std::size_t i = 0; i < mfcs_.size(); ++i) {
     if (purgeValves_[i].isOpen()) inflowSccm += mfcs_[i].flowSccm();
     if (aldValves_[i].isOpen()) inflowSccm += params_.pulseSccm[i];
   }
-  const double pumpedLPerS =
-      in.pumpOn ? conductance(params_.conductance, limited(in.throttlePct, 100.0)) : 0.0;
+  // Outside air cannot push the chamber above its own pressure, not even within one step.
+  const double toAtmosphereSccm = std::max(0.0, kAtmosphereTorr - pressureTorr_) * params_.volumeL /
+                                  (kStepS * kTorrLPerSPerSccm);
+  inflowSccm += std::min(faults.leakSccm, toAtmosphereSccm);
+  const double pumpedLPerS = in.pumpOn && !faults.pumpStopped
+                                 ? conductance(params_.conductance, limited(in.throttlePct, 100.0))
+                                 : 0.0;
   const double netTorrLPerS = inflowSccm * kTorrLPerSPerSccm - pumpedLPerS * pressureTorr_;
   // The step cannot remove more gas than there is; only rounding could go below 0.
   pressureTorr_ = std::max(0.0, pressureTorr_ + kStepS * netTorrLPerS / params_.volumeL);
 
   for (std::size_t i = 0; i < mfcs_.size(); ++i) {
-    mfcs_[i].step(in.mfcSetSccm[i]);
-    purgeValves_[i].step(in.purgeOpen[i]);
-    aldValves_[i].step(in.aldOpen[i]);
+    mfcs_[i].step(in.mfcSetSccm[i], faults.mfcLoss[i]);
+    purgeValves_[i].step(in.purgeOpen[i], faults.purge[i]);
+    aldValves_[i].step(in.aldOpen[i], faults.ald[i]);
   }
 }
 
