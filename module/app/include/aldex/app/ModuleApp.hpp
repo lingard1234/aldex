@@ -1,6 +1,7 @@
 #pragma once
-// Plant, Soft PLC and PM1 wired together. Simulation time only: the caller decides how fast
-// tick() is called, so tests run without waiting and give the same result every time.
+// Plant, Soft PLC and PM1 wired together. In virtual mode there is no clock: the caller decides how
+// fast tick() is called, so tests run without waiting and give the same result every time. In
+// realtime mode plant and PLC follow the clock on their own, and the caller has to pace tick().
 
 #include <mutex>
 #include <optional>
@@ -35,7 +36,8 @@ public:
     return pm1_.loadRecipe(recipe);
   }
 
-  // 10 ms: 10 PLC scans with 10 plant steps each, then one PMC tick.
+  // 10 ms: 10 PLC scans with 10 plant steps each, then one PMC tick. In realtime the field runs by
+  // itself and this waits for the next scan, up to 1 ms if the PLC is on time.
   void tick();
 
   // Realtime only: ends the threads and returns how well the scans kept their period. The app must

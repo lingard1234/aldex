@@ -3,6 +3,7 @@
 // measured by E16.
 #include <gtest/gtest.h>
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -11,7 +12,6 @@
 #include <future>
 #include <memory>
 #include <mutex>
-#include <span>
 #include <thread>
 #include <vector>
 
@@ -117,13 +117,12 @@ TEST_F(PLT04Realtime, PulseTableRunsToItsEnd) {
 // A request that arrives during a scan waits for its end, so no block is half old and half new.
 TEST_F(PLT04Realtime, DriverWaitsWhileTheLockIsHeld) {
   std::vector<std::uint16_t> words(4);
-  const auto bits = std::make_unique<bool[]>(4);
-  const std::span<bool> bitSpan(bits.get(), 4);
+  std::array<bool, 4> bits{};
   const std::vector<std::function<common::PlcStatus()>> requests{
       [&] { return driver_->readWords(common::IoArea::D, 0, words); },
       [&] { return driver_->writeWords(common::IoArea::D, 0, words); },
-      [&] { return driver_->readBits(common::IoArea::M, 0, bitSpan); },
-      [&] { return driver_->writeBits(common::IoArea::M, 0, bitSpan); }};
+      [&] { return driver_->readBits(common::IoArea::M, 0, bits); },
+      [&] { return driver_->writeBits(common::IoArea::M, 0, bits); }};
   for (std::size_t i = 0; i < requests.size(); ++i) {
     std::unique_lock hold(lock_);
     auto result = std::async(std::launch::async, requests[i]);

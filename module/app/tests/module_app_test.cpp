@@ -98,6 +98,7 @@ TEST_F(ModuleAppTest, RealtimeModeRunsTheSameLoopOnTheClock) {
   app_ = std::make_unique<app::ModuleApp>(io_.map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML),
                                           plant::TimeMode::Realtime);
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  ticks(1);  // before the first tick the state is not a measured one
   while (app_->state().heaterC != 300.0 && std::chrono::steady_clock::now() < deadline) ticks(1);
   EXPECT_DOUBLE_EQ(app_->state().heaterC, 300.0);
   EXPECT_EQ(send("PM1", "DISABLE"), reply(true, "NONE"));
@@ -105,7 +106,7 @@ TEST_F(ModuleAppTest, RealtimeModeRunsTheSameLoopOnTheClock) {
 
   const auto report = app_->stopRealtime();
   ASSERT_TRUE(report.has_value());
-  EXPECT_GT(report->scan.scans, 0U);
+  EXPECT_GT(report.value_or(plc::RealtimeReport{}).scan.scans, 0U);
 }
 
 // Nothing measured a clock, so there is nothing to report.

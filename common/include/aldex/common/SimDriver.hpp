@@ -27,6 +27,8 @@ public:
   [[nodiscard]] PlcStatus writeBits(IoArea area, int start, std::span<const bool> values) override;
 
 private:
+  [[nodiscard]] std::unique_lock<std::mutex> lockPlc() const;  // holds nothing without a lock
+
   PlcMemory& plc_;
   std::mutex* plcLock_;
   bool reachable_ = true;

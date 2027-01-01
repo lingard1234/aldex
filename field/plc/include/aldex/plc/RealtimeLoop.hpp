@@ -33,8 +33,8 @@ public:
   RealtimeLoop(RealtimeLoop&&) = delete;
   RealtimeLoop& operator=(RealtimeLoop&&) = delete;
 
-  // Blocks until a scan that began after this call has ended, so the PLC has seen everything
-  // written before it. Returns at once after stop().
+  // Blocks until one more scan has ended, so the PLC has seen everything written before the call.
+  // Returns at once after stop().
   void waitForScan() const;
 
   // Ends both threads after their current step. Calling it again returns the same report.
@@ -56,7 +56,6 @@ private:
   ScanStats stats_;
   std::int64_t lockWaitMaxNs_ = 0;
 
-  std::atomic<std::uint64_t> scansBegun_{0};
   std::atomic<std::uint64_t> scansDone_{0};
   std::atomic<bool> stopping_{false};
   std::thread plantThread_;
