@@ -2,10 +2,15 @@
 // Plant, Soft PLC and PM1 wired together. Simulation time only: the caller decides how fast
 // tick() is called, so tests run without waiting and give the same result every time.
 
+#include <mutex>
+#include <optional>
+
 #include "aldex/common/IoMap.hpp"
 #include "aldex/common/SimDriver.hpp"
 #include "aldex/ipc/Protocol.hpp"
+#include "aldex/plant/TimeMode.hpp"
 #include "aldex/plc/Interlocks.hpp"
+#include "aldex/plc/RealtimeLoop.hpp"
 #include "aldex/plc/VirtualField.hpp"
 #include "aldex/pmc/PMCController.hpp"
 #include "aldex/pmc/Recipe.hpp"
@@ -21,7 +26,9 @@ public:
 
   // Throws std::invalid_argument if the map lacks a needed tag or cannot hold the setpoint. map
   // must outlive the app. A bad interlock table does not stop the start: see SoftPlc.
-  ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks);
+  // Realtime starts the plant and PLC threads here.
+  ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks,
+            plant::TimeMode mode = plant::TimeMode::Virtual);
 
   // Replaces the default recipe. False while a wafer is processed.
   [[nodiscard]] bool loadRecipe(const pmc::ConvertedRecipe& recipe) {
@@ -31,6 +38,10 @@ public:
   // 10 ms: 10 PLC scans with 10 plant steps each, then one PMC tick.
   void tick();
 
+  // Realtime only: ends the threads and returns how well the scans kept their period. The app must
+  // not tick after that.
+  std::optional<plc::RealtimeReport> stopRealtime();
+
   // Answers one frame from the CTC.
   [[nodiscard]] ipc::Bytes handle(const ipc::Frame& frame);
   [[nodiscard]] ipc::StateMsg state() const;
@@ -38,10 +49,12 @@ public:
 private:
   [[nodiscard]] ipc::ReplyMsg run(const ipc::CommandMsg& msg);
 
+  std::mutex plcLock_;  // never contended in virtual mode
   plc::VirtualField field_;
   common::SimDriver driver_;
   pmc::TagService tags_;
   pmc::PMCController pm1_;
+  std::optional<plc::RealtimeLoop> realtime_;  // last: its threads end before the rest goes away
 };
 
 }  // namespace aldex::app

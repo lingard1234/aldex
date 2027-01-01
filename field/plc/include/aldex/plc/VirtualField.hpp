@@ -24,6 +24,8 @@ public:
   // Simulation time since the start.
   [[nodiscard]] std::int64_t nowNs() const noexcept { return plant_.timeNs(); }
   [[nodiscard]] const plant::VirtualPlant& plant() const noexcept { return plant_; }
+  // For RealtimeLoop, which steps the plant itself.
+  [[nodiscard]] plant::VirtualPlant& plant() noexcept { return plant_; }
   [[nodiscard]] SoftPlc& plc() noexcept { return plc_; }
 
 private:

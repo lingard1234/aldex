@@ -22,7 +22,8 @@ constexpr std::array<std::pair<std::string_view, pmc::Cmd>, 7> kCommands{{
 
 }  // namespace
 
-ModuleApp::ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks)
+ModuleApp::ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks,
+                     plant::TimeMode /*mode*/)
     : field_(map, std::move(interlocks)),
       driver_(field_.plc().memory()),
       tags_(map, driver_),
@@ -36,6 +37,8 @@ void ModuleApp::tick() {
   (void)tags_.poll();
   pm1_.tick(kTickMs);
 }
+
+std::optional<plc::RealtimeReport> ModuleApp::stopRealtime() { return std::nullopt; }
 
 ipc::Bytes ModuleApp::handle(const ipc::Frame& frame) {
   if (frame.type != ipc::MessageType::Command) return {};

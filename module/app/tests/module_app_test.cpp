@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <fstream>
 #include <memory>
 #include <stdexcept>
@@ -90,4 +91,25 @@ TEST_F(ModuleAppTest, MalformedCommandIsAnswered) {
   EXPECT_EQ(app_->handle({.type = ipc::MessageType::Command, .seq = 5, .payload = {9}}),
             reply(false, "BAD_MESSAGE"));
   EXPECT_EQ(app_->state().state, "IDLE");
+}
+
+// PLT-04 [2]. The same way as above, but plant and PLC run in their own threads.
+TEST_F(ModuleAppTest, RealtimeModeRunsTheSameLoopOnTheClock) {
+  app_ = std::make_unique<app::ModuleApp>(io_.map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML),
+                                          plant::TimeMode::Realtime);
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  while (app_->state().heaterC != 300.0 && std::chrono::steady_clock::now() < deadline) ticks(1);
+  EXPECT_DOUBLE_EQ(app_->state().heaterC, 300.0);
+  EXPECT_EQ(send("PM1", "DISABLE"), reply(true, "NONE"));
+  EXPECT_EQ(app_->state().state, "DISABLED");
+
+  const auto report = app_->stopRealtime();
+  ASSERT_TRUE(report.has_value());
+  EXPECT_GT(report->scan.scans, 0U);
+}
+
+// Nothing measured a clock, so there is nothing to report.
+TEST_F(ModuleAppTest, VirtualModeHasNoTimingReport) {
+  ticks(1);
+  EXPECT_FALSE(app_->stopRealtime().has_value());
 }
