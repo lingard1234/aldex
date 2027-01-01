@@ -67,6 +67,7 @@ protected:
 TEST_F(PLT04Realtime, PlantAndPlcFollowTheClock) {
   const auto begin = Clock::now();
   const auto loop = start();
+  loop->waitForScan();
   std::this_thread::sleep_for(50ms);
   const plc::RealtimeReport report = loop->stop();
   const auto elapsedNs = std::chrono::nanoseconds(Clock::now() - begin).count();
