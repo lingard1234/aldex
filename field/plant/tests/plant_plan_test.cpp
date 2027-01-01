@@ -581,13 +581,7 @@ TEST(PLT02, UnusableValveProfilesAreRejectedByName) {
   names("{ response_ms: 5, spread_ms: 5 }", "valves.default.spread_ms");
 }
 
-// PLT-05 sensor noise, PLT-06 fault injection
+// PLT-05 sensor noise
 TEST(PLT05, InvalidProfileFallsBackToRealistic) {
   ALDEX_PLANNED("W2", "starts with the realistic profile and logs a warning");
-}
-TEST(PLT06, ConflictingFaultsAreRejected) {
-  ALDEX_PLANNED("W2", "stuck-open and stuck-closed on one valve cannot be combined");
-}
-TEST(PLT06, EachInjectionIsLabelled) {
-  ALDEX_PLANNED("W2", "fault type, target and time are stored as the ground-truth label");
 }

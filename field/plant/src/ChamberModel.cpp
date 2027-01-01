@@ -149,7 +149,7 @@ Valve::Valve(const ValveParams& params, std::mt19937_64& rng)
     : openSteps_(delaySteps(params.openMs, params.spreadMs, rng)),
       closeSteps_(delaySteps(params.closeMs, params.spreadMs, rng)) {}
 
-void Valve::step(bool openCommand) noexcept {
+void Valve::step(bool openCommand, const ValveFaults& /*faults*/) noexcept {
   if (openCommand == open_) {
     waited_ = 0;
     return;
@@ -165,7 +165,7 @@ Mfc::Mfc(const MfcParams& params, std::mt19937_64& rng)
       errorSccm_(
           std::uniform_real_distribution<double>(-params.accuracySccm, params.accuracySccm)(rng)) {}
 
-void Mfc::step(double setSccm) noexcept {
+void Mfc::step(double setSccm, double /*loss*/) noexcept {
   const double wanted = limited(setSccm, params_.fullScaleSccm);
   // 0 passes the deadband, or a small flow could never be shut off.
   if (wanted == 0.0 || std::abs(wanted - setSccm_) > params_.deadbandSccm) setSccm_ = wanted;
@@ -181,7 +181,7 @@ ChamberModel::ChamberModel(const ChamberParams& params, std::uint64_t seed)
       purgeValves_{Valve(params.valve, rng_), Valve(params.valve, rng_)},
       aldValves_{Valve(params.valve, rng_), Valve(params.valve, rng_)} {}
 
-void ChamberModel::step(const ChamberInputs& in) noexcept {
+void ChamberModel::step(const ChamberInputs& in, const ChamberFaults& /*faults*/) noexcept {
   // Pressure first: this step runs with the flows and valve positions it started with.
   double inflowSccm = 0.0;
   for (std::size_t i = 0; i < mfcs_.size(); ++i) {

@@ -46,6 +46,21 @@ struct ChamberParams {
 [[nodiscard]] ChamberParams loadChamberParams(const std::filesystem::path& pmFile,
                                               const std::filesystem::path& timingFile);
 
+// Set by the fault injector (PLT-06).
+struct ValveFaults {
+  bool stuckOpen = false;    // does not close any more, still opens
+  bool stuckClosed = false;  // does not open any more, still closes
+  double extraDelayMs = 0.0;
+};
+
+struct ChamberFaults {
+  std::array<ValveFaults, 2> purge;  // purge valve of carrier A, B
+  std::array<ValveFaults, 2> ald;    // ALD1, ALD2
+  std::array<double, 2> mfcLoss{};   // blocked MFC of carrier A, B: 0.5 = half the flow
+  double leakSccm = 0.0;             // let in from outside
+  bool pumpStopped = false;
+};
+
 // A valve that follows its command after a delay of its own, rounded to whole 0.1 ms steps (at
 // least one).
 class Valve {
@@ -53,7 +68,7 @@ public:
   Valve(const ValveParams& params, std::mt19937_64& rng);
 
   // One 0.1 ms step. A command shorter than the rounded delay does not move the valve.
-  void step(bool openCommand) noexcept;
+  void step(bool openCommand, const ValveFaults& faults = {}) noexcept;
 
   // The limit switches: open while gas can pass, closed otherwise.
   [[nodiscard]] bool isOpen() const noexcept { return open_; }
@@ -74,7 +89,8 @@ public:
   Mfc(const MfcParams& params, std::mt19937_64& rng);
 
   // One 0.1 ms step. A setpoint of 0 always shuts the flow off, NaN counts as 0.
-  void step(double setSccm) noexcept;
+  // loss is the share of the flow a blockage takes away, 0 to 1.
+  void step(double setSccm, double loss = 0.0) noexcept;
 
   [[nodiscard]] double flowSccm() const noexcept { return flowSccm_; }
 
@@ -102,7 +118,7 @@ public:
   ChamberModel(const ChamberParams& params, std::uint64_t seed);
 
   // One 0.1 ms step.
-  void step(const ChamberInputs& in) noexcept;
+  void step(const ChamberInputs& in, const ChamberFaults& faults = {}) noexcept;
 
   [[nodiscard]] double pressureTorr() const noexcept { return pressureTorr_; }
   [[nodiscard]] bool overPressure() const noexcept {
