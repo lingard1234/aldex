@@ -292,11 +292,29 @@ TEST(PLT06, LeakRaisesThePressureOfAnIsolatedChamber) {
   run(chamber, 1000.0, {}, faults);
   // 6 sccm for one second is 0.076 Torr L, in 0.3 L.
   EXPECT_NEAR(chamber.pressureTorr(), 6.0 * 760.0 / 60'000.0 / 0.3, 1e-9);
-  // Air stops coming in when inside and outside are at the same pressure.
+}
+
+TEST(PLT06, LeakStopsAtAtmosphericPressure) {
+  // In a tiny chamber one step of a big leak is worth 50 Torr.
+  ChamberParams tiny = nominalChamber();
+  tiny.volumeL = 0.0025;
+  tiny.conductance = {{.openingPct = 0.0, .litersPerS = 0.0},
+                      {.openingPct = 100.0, .litersPerS = 1.0}};
+  ChamberFaults faults;
   faults.leakSccm = 100'000.0;
-  run(chamber, 10'000.0, {}, faults);
-  EXPECT_GE(chamber.pressureTorr(), 760.0);
-  EXPECT_LT(chamber.pressureTorr(), 761.0);
+  for (const ChamberParams& params : {nominalChamber(), tiny}) {
+    ChamberModel chamber(params, 1);
+    run(chamber, 10'000.0, {}, faults);
+    EXPECT_NEAR(chamber.pressureTorr(), 760.0, 1e-6);
+    // Process gas can still go above it, and the leak adds nothing then.
+    ChamberInputs gas = kProcess;
+    gas.pumpOn = false;
+    ChamberModel healthy = chamber;
+    run(chamber, 1000.0, gas, faults);
+    run(healthy, 1000.0, gas);
+    EXPECT_GT(chamber.pressureTorr(), 765.0);
+    EXPECT_NEAR(chamber.pressureTorr(), healthy.pressureTorr(), 1e-6);
+  }
 }
 
 TEST(PLT06, StoppedPumpRemovesNoGas) {

@@ -191,7 +191,10 @@ void ChamberModel::step(const ChamberInputs& in, const ChamberFaults& faults) no
     if (purgeValves_[i].isOpen()) inflowSccm += mfcs_[i].flowSccm();
     if (aldValves_[i].isOpen()) inflowSccm += params_.pulseSccm[i];
   }
-  if (pressureTorr_ < kAtmosphereTorr) inflowSccm += faults.leakSccm;
+  // Outside air cannot push the chamber above its own pressure, not even within one step.
+  const double toAtmosphereSccm = std::max(0.0, kAtmosphereTorr - pressureTorr_) * params_.volumeL /
+                                  (kStepS * kTorrLPerSPerSccm);
+  inflowSccm += std::min(faults.leakSccm, toAtmosphereSccm);
   const double pumpedLPerS = in.pumpOn && !faults.pumpStopped
                                  ? conductance(params_.conductance, limited(in.throttlePct, 100.0))
                                  : 0.0;
