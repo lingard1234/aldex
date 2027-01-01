@@ -210,7 +210,7 @@ TEST(PLT06, EachInjectionIsLabelled) {
                              .module = Module::Pm2,
                              .startNs = 5 * kMs,
                              .durationNs = 10 * kMs,
-                             .strength = kWornHeaterLoss},
+                             .strength = 0.123456789},
                             0),
             FaultError::None);
   ASSERT_EQ(injector.inject({.kind = FaultKind::ValveStuckClosed, .part = Part::Ald1}, 7 * kMs),
@@ -227,7 +227,7 @@ TEST(PLT06, EachInjectionIsLabelled) {
   EXPECT_EQ(log.str(),
             "time_mode=virtual speed=1x seed=42\n"
             "kind,module,part,start_ns,end_ns,strength\n"
-            "HEATER_WORN,PM2,,5000000,15000000,0.3\n"
+            "HEATER_WORN,PM2,,5000000,15000000,0.123456789\n"
             "VALVE_STUCK_CLOSED,PM1,ALD1,7000000,20000000,0\n");
 
   std::set<std::string_view> names;
