@@ -5,6 +5,7 @@
 #include "aldex/common/IoMap.hpp"
 #include "aldex/common/PlcMemory.hpp"
 #include "aldex/plant/VirtualPlant.hpp"
+#include "aldex/plc/HeaterControl.hpp"
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/plc/PulseSequencer.hpp"
 
@@ -55,9 +56,13 @@ private:
   const common::IoTag& ald1CloseLead_;
   const common::IoTag& ald2OpenLead_;
   const common::IoTag& ald2CloseLead_;
+  const common::IoTag& mfcAFlow_;
+  const common::IoTag& mfcBFlow_;
+  const common::IoTag& throttle_;
 
   InterlockInputs in_;
   PulseSequencer sequencer_;
+  HeaterControl heater_;
   Interlocks interlocks_;
   plant::PlantInputs out_;
 };

@@ -7,6 +7,7 @@
 
 #include "aldex/common/PlcMemory.hpp"
 #include "aldex/plant/FaultInjector.hpp"
+#include "aldex/plant/VirtualPlant.hpp"
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/plc/VirtualField.hpp"
 #include "aldex/testing/Planned.hpp"
@@ -19,7 +20,10 @@ TEST(E17, TemperatureSpikeTurnsTheHeaterOffWithinOneScan) {
   const common::IoMapResult io = common::loadIoMap(csv);
   ASSERT_TRUE(io.ok());
   constexpr std::int64_t kScanNs = 1'000'000;
-  const plant::FaultRequest spike{.kind = plant::FaultKind::SensorOffset, .strength = 200.0};
+  const plant::PlantParams params =
+      plant::loadPlantParams(ALDEX_PM_YAML, ALDEX_TIMING_PROFILE_YAML);
+  // The heater starts at 25 C, so this reads about 475 C.
+  const plant::FaultRequest spike{.kind = plant::FaultKind::SensorOffset, .strength = 450.0};
   const plant::FaultRequest broken{.kind = plant::FaultKind::SensorOpen};
   for (plant::FaultRequest request : {spike, broken}) {
     // At every plant step between two scans.
@@ -28,7 +32,8 @@ TEST(E17, TemperatureSpikeTurnsTheHeaterOffWithinOneScan) {
       request.startNs = faultNs;
       plant::FaultInjector faults;
       ASSERT_EQ(faults.inject(request, 0), plant::FaultError::None);
-      plc::VirtualField field(io.map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML), faults);
+      plc::VirtualField field(io.map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML),
+                              plant::VirtualPlant(params, 42, faults));
       ASSERT_TRUE(common::storeTag(field.plc().memory(), io.map.at("PM1.Heater.TempSV"), 300.0));
       while (field.nowNs() <= faultNs - kScanNs) field.scan();
       ASSERT_TRUE(field.plc().outputs().heaterOn);

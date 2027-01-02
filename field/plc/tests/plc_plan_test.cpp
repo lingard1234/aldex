@@ -56,7 +56,7 @@ protected:
 
   void start(InterlockTable table) {
     plc_ = std::make_unique<SoftPlc>(io_.map, std::move(table));
-    plant_ = {};
+    plant_ = makePlant();
   }
   void write(std::string_view tag, double value) {
     ASSERT_TRUE(aldex::common::storeTag(plc_->memory(), io_.map.at(tag), value));
@@ -74,7 +74,10 @@ protected:
 
   aldex::common::IoMapResult io_;
   std::unique_ptr<SoftPlc> plc_;
-  VirtualPlant plant_;
+  static VirtualPlant makePlant() {
+    return {aldex::plant::loadPlantParams(ALDEX_PM_PARAMS_YAML, ALDEX_TIMING_PROFILE_YAML), 42};
+  }
+  VirtualPlant plant_ = makePlant();
 };
 using PLC01 = PlcTest;
 using PLC03Scan = PlcTest;
@@ -271,13 +274,12 @@ TEST_F(PLC01, OutputsReachThePlantOnceAtScanEnd) {
   // The image is complete, but the plant has not been written.
   EXPECT_TRUE(plc_->outputs().heaterOn);
   EXPECT_TRUE(plc_->outputs().gateOpen);
+  EXPECT_DOUBLE_EQ(plc_->outputs().heaterDuty, 1.0);
   plant_.step();
-  EXPECT_DOUBLE_EQ(plant_.read().heaterC, 25.0);
   EXPECT_TRUE(plant_.read().gateClosed);
 
   plc_->scan(plant_);
   plant_.step();
-  EXPECT_DOUBLE_EQ(plant_.read().heaterC, 300.0);
   EXPECT_FALSE(plant_.read().gateClosed);
 }
 TEST_F(PLC01, CommandWrittenAfterAScanCountsInTheNextOne) {
@@ -527,9 +529,43 @@ TEST_F(PLC03Scan, BrokenHeaterSensorTurnsTheHeaterOff) {
   EXPECT_FALSE(plc_->outputs().heaterOn);
   EXPECT_EQ(read("PLC.Interlock.LastId"), 11);
 }
+// The P baseline until PLC-05: full power when cold, the holding duty at the setpoint.
+TEST(HeaterControl, DutyFollowsTheErrorAroundTheHoldingDuty) {
+  using aldex::plc::HeaterControl;
+  const auto duty = [](double setC, double readingC) {
+    return HeaterControl{}.execute(setC, readingC);
+  };
+  EXPECT_DOUBLE_EQ(duty(300.0, 25.0), 1.0);
+  EXPECT_NEAR(duty(300.0, 300.0), 0.6875, 1e-9);  // (300 - 25) / (2000 W x 0.2 K/W)
+  EXPECT_NEAR(duty(300.0, 302.0), 0.5875, 1e-9);
+  EXPECT_DOUBLE_EQ(duty(300.0, 320.0), 0.0);
+  EXPECT_DOUBLE_EQ(duty(0.0, 25.0), 0.0);  // no setpoint yet
+  EXPECT_DOUBLE_EQ(duty(300.0, std::numeric_limits<double>::quiet_NaN()), 0.0);
+}
+TEST(HeaterControl, CalculatesEvery100Scans) {
+  aldex::plc::HeaterControl control;
+  EXPECT_DOUBLE_EQ(control.execute(300.0, 25.0), 1.0);
+  for (int scan = 1; scan < 100; ++scan) EXPECT_DOUBLE_EQ(control.execute(300.0, 320.0), 1.0);
+  EXPECT_DOUBLE_EQ(control.execute(300.0, 320.0), 0.0);
+}
+TEST_F(PLC01, GasSetpointsReachThePlant) {
+  scans(1);
+  EXPECT_EQ(plc_->outputs().purgeOpen, (std::array{false, false}));
+  write("PM1.MFC.A.FlowSV", 200);
+  write("PM1.MFC.B.FlowSV", 50);
+  write("PM1.Throttle.PositionSV", 38.0);
+  scans(1);
+  EXPECT_EQ(plc_->outputs().mfcSetSccm, (std::array{200.0, 50.0}));
+  EXPECT_DOUBLE_EQ(plc_->outputs().throttlePct, 38.0);
+  // Idle purge has to flow before the first table has run.
+  EXPECT_EQ(plc_->outputs().purgeOpen, (std::array{true, true}));
+  write("PM1.MFC.A.FlowSV", 0);
+  scans(1);
+  EXPECT_EQ(plc_->outputs().purgeOpen, (std::array{false, true}));
+}
 TEST_F(PLC03Scan, StillBlocksWhenSoftInterlockIsBypassed) {
   write("PM1.Valve.ALD1.Open", 1);
-  scans(2);
+  scans(5);
   ASSERT_FALSE(plant_.read().aldClosed[0]);
   write("PM1.Valve.ALD2.Open", 1);
   write("PM1.Gate.Open", 1);
@@ -542,7 +578,7 @@ TEST_F(PLC03Scan, RecordsWhichInterlockBlocked) {
   scans(1);
   EXPECT_EQ(read("PLC.Interlock.LastId"), 0);
   write("PM1.Valve.ALD1.Open", 1);
-  scans(2);
+  scans(5);
   write("PM1.Gate.Open", 1);
   scans(1);
   EXPECT_EQ(read("PLC.Interlock.LastId"), 5);
@@ -559,11 +595,12 @@ TEST_F(PLC03Scan, BadTableStartsWithDangerousOutputsOff) {
   write("PM1.Valve.ALD1.Open", 1);
   write("PM1.Gate.Open", 1);
   scans(5);
-  EXPECT_DOUBLE_EQ(plant_.read().heaterC, 25.0);
+  EXPECT_FALSE(plc_->outputs().heaterOn);
+  EXPECT_DOUBLE_EQ(plc_->outputs().heaterDuty, 0.0);
   EXPECT_TRUE(plant_.read().gateClosed);
   EXPECT_TRUE(plant_.read().aldClosed[0]);
   EXPECT_EQ(read("PLC.Interlock.LastId"), Interlocks::kNoTable);
-  EXPECT_DOUBLE_EQ(read("PM1.Heater.TempPV"), 25.0);  // the PLC itself keeps running
+  EXPECT_NEAR(read("PM1.Heater.TempPV"), 25.0, 1.0);  // the PLC itself keeps running
 }
 TEST(PLC03, ChangedTableFailsTheCrc) {
   EXPECT_EQ(crc32("123456789"), 0xCBF43926U);  // the check value of the standard CRC-32
@@ -828,6 +865,26 @@ TEST_F(PLC04, NewTableWaitsForTheNextStart) {
   download(other);
   steps(2 * kCycleMs);
   EXPECT_EQ(onScans_[0], 100);
+}
+// The run starts later by the lead time. The chamber must not lose its purge gas meanwhile.
+TEST_F(PLC04, PurgeKeepsFlowingDuringTheLeadTime) {
+  write("PM1.Valve.ALD1.OpenLead", 100);
+  write("PM1.MFC.A.FlowSV", 200);
+  write("PM1.MFC.B.FlowSV", 200);
+  steps(1);
+  ASSERT_TRUE(safe());
+  aldex::common::StepTable table;
+  table.steps[0] = {.valves = aldex::common::kValveAld1 | kPurgeAb, .durationMs = 200};
+  table.steps[1] = {.valves = kPurgeAb, .durationMs = 200};
+  table.stepCount = 2;
+  table.cycles = 1;
+  table.checksum = stepTableChecksum(table);
+  run(table);
+  for (int ms = 0; ms < 200; ++ms) {
+    steps(1);
+    ASSERT_EQ(state(), PulseState::Running) << ms;
+    ASSERT_EQ(plc_->outputs().purgeOpen, (std::array{true, true})) << ms;
+  }
 }
 TEST_F(PLC04, AbortClosesAldValvesAndOpensPurge) {
   run(makeTable(40));

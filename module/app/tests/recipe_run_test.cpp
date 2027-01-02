@@ -2,6 +2,7 @@
 // the test says that a wafer is inside.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <fstream>
@@ -73,7 +74,7 @@ struct Pm {
   std::array<int, 2> pulses{};
   std::array<int, 2> openMs{};   // of the pulse going on
   std::array<int, 2> widthMs{};  // of the last pulse
-  plant::VirtualPlant plant;
+  plant::VirtualPlant plant{plant::loadPlantParams(ALDEX_PM_YAML, ALDEX_TIMING_PROFILE_YAML), 42};
   plc::SoftPlc plc;
   common::SimDriver driver;
   pmc::TagService tags;
@@ -84,6 +85,9 @@ struct Pm {
 // is seen two ticks late.
 constexpr int kHandoverMs = 20;
 
+// From room temperature to a steady 300 C. An idle PM keeps its heater there.
+constexpr int kWarmUpMs = 200'000;
+
 class RecipeRun : public ::testing::Test {
 protected:
   void SetUp() override {
@@ -91,7 +95,7 @@ protected:
     io_ = common::loadIoMap(csv);
     ASSERT_TRUE(io_.ok());
     pm_ = std::make_unique<Pm>(io_.map);
-    for (int i = 0; i < 2; ++i) pm_->tick();  // the setpoint reaches the plant and comes back
+    for (int ms = 0; ms < kWarmUpMs; ms += 10) pm_->tick();
   }
 
   common::IoMapResult io_;
@@ -125,6 +129,27 @@ TEST_F(RecipeRun, OneWaferRunsOnTheVirtualPlant) {
   pm.setWaferInside(false);
   pm_->tick();
   EXPECT_EQ(pm.snapshot().state, PMState::Idle);
+}
+
+// Spec 2.1: 1.00 Torr while gas flows, 0.05 Torr or less before the gate. 2.2: every pulse shows.
+TEST_F(RecipeRun, ChamberPressureFollowsTheRecipe) {
+  pmc::PMCController& pm = pm_->pm;
+  pm.setWaferInside(true);
+  ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
+  ASSERT_NE(pm_->runUntil(PMState::Ald, 60'000), -1);
+  const double base = pm.snapshot().chamberTorr;
+  EXPECT_NEAR(base, 1.0, 0.05);  // the MFCs are off by up to 1 % of full scale each
+  for (int cycle = 0; cycle < 3; ++cycle) {
+    double peak = 0.0;
+    for (int ms = 0; ms < 1700; ms += 10) {
+      pm_->tick();
+      peak = std::max(peak, pm.snapshot().chamberTorr);
+    }
+    EXPECT_GT(peak - base, 0.2) << cycle;
+    EXPECT_NEAR(pm.snapshot().chamberTorr, base, 0.02) << cycle;  // purged again
+  }
+  ASSERT_NE(pm_->runUntil(PMState::Done, 200'000), -1);
+  EXPECT_LE(pm.snapshot().chamberTorr, 0.05);
 }
 
 // The count of the first wafer must not end the second one early.

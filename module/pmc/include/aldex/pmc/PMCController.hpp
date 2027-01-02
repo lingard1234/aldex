@@ -26,7 +26,7 @@ struct PmSnapshot {
 class PMCController {
 public:
   // module is the tag prefix, e.g. "PM1". tags must outlive the controller.
-  // Throws std::invalid_argument if the IO map cannot hold the heater setpoint.
+  // Throws std::invalid_argument if the IO map cannot hold a setpoint.
   PMCController(std::string module, TagService& tags);
   // The alarm manager asks this object whether a cause is gone.
   PMCController(const PMCController&) = delete;
@@ -60,6 +60,7 @@ public:
 
 private:
   void runPulses(PMState before);
+  void writeSetpoints();
   void samplePulses();
   void onStateChange(PMState before);
   void raise(Alarm code, const AlarmDetail& detail);
@@ -73,6 +74,9 @@ private:
   std::string heaterSv_;
   std::string pressure_;
   std::string gateClosed_;
+  std::string mfcA_;
+  std::string mfcB_;
+  std::string throttle_;
   PMStateMachine machine_;
   RecipeExecutor executor_;
   PmParams params_;  // of the loaded recipe

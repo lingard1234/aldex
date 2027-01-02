@@ -22,9 +22,9 @@ constexpr std::array<std::pair<std::string_view, pmc::Cmd>, 7> kCommands{{
 
 }  // namespace
 
-ModuleApp::ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks, plant::TimeMode mode,
-                     plant::FaultInjector faults)
-    : field_(map, std::move(interlocks), std::move(faults)),
+ModuleApp::ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks,
+                     plant::VirtualPlant plant, plant::TimeMode mode)
+    : field_(map, std::move(interlocks), std::move(plant)),
       driver_(field_.plc().memory(), &plcLock_),
       tags_(map, driver_),
       pm1_("PM1", tags_) {
