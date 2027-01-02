@@ -3,13 +3,13 @@
         xmlns:core="using:Aldex.Mmi.Core"
         x:Class="Aldex.Mmi.MainWindow"
         x:DataType="core:MainViewModel"
-        Title="ALDex MMI" Width="460" Height="340">
+        Title="ALDex MMI" Width="520" Height="420">
   <StackPanel Margin="24" Spacing="16">
     <DockPanel>
       <TextBlock DockPanel.Dock="Right" Text="{Binding LinkText}" VerticalAlignment="Center" />
       <TextBlock Text="PM1" FontSize="24" FontWeight="Bold" />
     </DockPanel>
-    <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+    <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
       <Grid.Styles>
         <Style Selector="TextBlock.value">
           <Setter Property="FontFamily" Value="Menlo,Consolas,DejaVu Sans Mono,monospace" />
@@ -21,9 +21,19 @@
       <TextBlock Grid.Row="1" Grid.Column="1" Classes="value" Text="{Binding HeaterText}" />
       <TextBlock Grid.Row="2" Text="PRESSURE" />
       <TextBlock Grid.Row="2" Grid.Column="1" Classes="value" Text="{Binding PressureText}" />
-      <TextBlock Grid.Row="3" Text="LAST REPLY" />
-      <TextBlock Grid.Row="3" Grid.Column="1" Classes="value" Text="{Binding LastReply}" />
+      <TextBlock Grid.Row="3" Text="JOB" />
+      <TextBlock Grid.Row="3" Grid.Column="1" Classes="value" Text="{Binding JobText}" />
+      <TextBlock Grid.Row="4" Text="LAST REPLY" />
+      <TextBlock Grid.Row="4" Grid.Column="1" Classes="value" Text="{Binding LastReply}" />
     </Grid>
+    <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding CanOperate}">
+      <Button Content="START ALL" Command="{Binding SendJobAsync}" CommandParameter="START" />
+      <Button Content="START 1-3" Command="{Binding SendJobAsync}" CommandParameter="START 1-3" />
+      <Button Content="PAUSE" Command="{Binding SendJobAsync}" CommandParameter="PAUSE" />
+      <Button Content="RESUME" Command="{Binding SendJobAsync}" CommandParameter="RESUME" />
+      <Button Content="STOP" Command="{Binding SendJobAsync}" CommandParameter="STOP" />
+      <Button Content="ABORT" Command="{Binding SendJobAsync}" CommandParameter="ABORT" />
+    </StackPanel>
     <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding CanOperate}">
       <Button Content="RUN" Command="{Binding SendAsync}" CommandParameter="RUN" />
       <Button Content="ENABLE" Command="{Binding SendAsync}" CommandParameter="ENABLE" />

@@ -18,13 +18,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public MainViewModel(ICtcClient ctc, Action<Action> post)
     {
         _ctc = ctc;
-        ctc.StateReceived += modules => post(() => Show(modules));
+        ctc.StateReceived += (modules, job) => post(() => Show(modules, job));
         ctc.ReplyReceived += reply => post(() =>
             Update(() => LastReply = reply.Accepted ? "ACCEPTED" : $"REJECTED: {reply.Reason}"));
         ctc.Disconnected += () => post(() => Update(() =>
         {
             CtcConnected = false;
             Pm1 = null;
+            Job = null;
         }));
     }
 
@@ -32,6 +33,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public bool CtcConnected { get; private set; }
     public ModuleStatus? Pm1 { get; private set; }
+    public JobStatus? Job { get; private set; }
     public string LastReply { get; private set; } = NoValue;
 
     /// <summary>UI-01: no operation while the CTC is disconnected.</summary>
@@ -42,9 +44,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string HeaterText => Format(Pm1?.HeaterC, "F1", "°C");
     public string PressureText => Format(Pm1?.ChamberTorr, "F3", "Torr");
 
+    public string JobText => Job is { } j ? $"{j.Id} {j.State} {j.Done}/{j.Total}" : NoValue;
+
     public Task SendAsync(string command) => SendToAsync("PM1", command);
 
-    /// <summary>Robots and load locks, e.g. "MOVE LP1 LLA". By hand until the CTC schedules them.</summary>
+    /// <summary>e.g. "START" for every wafer, "START 1-3" for some, "ABORT".</summary>
+    public Task SendJobAsync(string command) => SendToAsync("JOB", command);
+
+    /// <summary>Robots and load locks by hand, e.g. "MOVE LP1 LLA". Refused while a job runs.</summary>
     public Task SendTmcAsync(string command) => SendToAsync("TMC", command);
 
     private async Task SendToAsync(string module, string command)
@@ -53,10 +60,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (await _ctc.SendAsync(module, command) is null) Update(() => LastReply = "NOT SENT: CTC DISCONNECTED");
     }
 
-    private void Show(IReadOnlyList<ModuleStatus> modules) => Update(() =>
+    private void Show(IReadOnlyList<ModuleStatus> modules, JobStatus? job) => Update(() =>
     {
         CtcConnected = true;
         Pm1 = modules.FirstOrDefault(m => m.Id == "PM1");
+        Job = job;
     });
 
     // One screen with a handful of values: refresh all bindings instead of tracking each one.

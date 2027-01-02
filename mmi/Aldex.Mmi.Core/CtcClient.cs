@@ -7,7 +7,8 @@ namespace Aldex.Mmi.Core;
 
 public interface ICtcClient
 {
-    event Action<IReadOnlyList<ModuleStatus>>? StateReceived;
+    /// <summary>The job is null before the first one.</summary>
+    event Action<IReadOnlyList<ModuleStatus>, JobStatus?>? StateReceived;
     event Action<CommandReply>? ReplyReceived;
     event Action? Disconnected;
 
@@ -24,7 +25,7 @@ public sealed class CtcClient(int port, TimeSpan retryDelay) : ICtcClient
     private volatile NetworkStream? _stream;
     private long _seq;
 
-    public event Action<IReadOnlyList<ModuleStatus>>? StateReceived;
+    public event Action<IReadOnlyList<ModuleStatus>, JobStatus?>? StateReceived;
     public event Action<CommandReply>? ReplyReceived;
     public event Action? Disconnected;
 
@@ -80,7 +81,9 @@ public sealed class CtcClient(int port, TimeSpan retryDelay) : ICtcClient
         switch (message.RootElement.GetProperty("type").GetString())
         {
             case "state":
-                StateReceived?.Invoke(message.RootElement.GetProperty("modules").Deserialize<List<ModuleStatus>>(Json)!);
+                StateReceived?.Invoke(
+                    message.RootElement.GetProperty("modules").Deserialize<List<ModuleStatus>>(Json)!,
+                    message.RootElement.TryGetProperty("job", out var job) ? job.Deserialize<JobStatus>(Json) : null);
                 break;
             case "reply":
                 ReplyReceived?.Invoke(message.RootElement.Deserialize<CommandReply>(Json)!);

@@ -49,6 +49,19 @@ public class MainViewModelTests
     }
 
     [Fact]
+    public async Task Job_ShowsItsProgressAndTakesCommands()
+    {
+        _ctc.RaiseState(Idle);
+        Assert.Equal("--", _vm.JobText);
+        _ctc.RaiseState(Idle, new JobStatus("PJ1", "Processing", 1, 3));
+        Assert.Equal("PJ1 Processing 1/3", _vm.JobText);
+        await _vm.SendJobAsync("PAUSE");
+        Assert.Equal(("JOB", "PAUSE"), _ctc.Sent);
+        _ctc.RaiseDisconnected();
+        Assert.Equal("--", _vm.JobText);
+    }
+
+    [Fact]
     public async Task TransferCommand_GoesToTheTmc()
     {
         await _vm.SendTmcAsync("MOVE LP1 LLA");
@@ -65,7 +78,7 @@ public class MainViewModelTests
 
     private sealed class FakeCtc : ICtcClient
     {
-        public event Action<IReadOnlyList<ModuleStatus>>? StateReceived;
+        public event Action<IReadOnlyList<ModuleStatus>, JobStatus?>? StateReceived;
         public event Action<CommandReply>? ReplyReceived;
         public event Action? Disconnected;
 
@@ -78,7 +91,7 @@ public class MainViewModelTests
             return Task.FromResult<long?>(Connected ? 1 : null);
         }
 
-        public void RaiseState(params ModuleStatus[] modules) => StateReceived?.Invoke(modules);
+        public void RaiseState(ModuleStatus module, JobStatus? job = null) => StateReceived?.Invoke([module], job);
         public void RaiseReply(CommandReply reply) => ReplyReceived?.Invoke(reply);
         public void RaiseDisconnected() => Disconnected?.Invoke();
     }
