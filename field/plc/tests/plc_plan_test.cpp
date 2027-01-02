@@ -866,6 +866,26 @@ TEST_F(PLC04, NewTableWaitsForTheNextStart) {
   steps(2 * kCycleMs);
   EXPECT_EQ(onScans_[0], 100);
 }
+// The run starts later by the lead time. The chamber must not lose its purge gas meanwhile.
+TEST_F(PLC04, PurgeKeepsFlowingDuringTheLeadTime) {
+  write("PM1.Valve.ALD1.OpenLead", 100);
+  write("PM1.MFC.A.FlowSV", 200);
+  write("PM1.MFC.B.FlowSV", 200);
+  steps(1);
+  ASSERT_TRUE(safe());
+  aldex::common::StepTable table;
+  table.steps[0] = {.valves = aldex::common::kValveAld1 | kPurgeAb, .durationMs = 200};
+  table.steps[1] = {.valves = kPurgeAb, .durationMs = 200};
+  table.stepCount = 2;
+  table.cycles = 1;
+  table.checksum = stepTableChecksum(table);
+  run(table);
+  for (int ms = 0; ms < 200; ++ms) {
+    steps(1);
+    ASSERT_EQ(state(), PulseState::Running) << ms;
+    ASSERT_EQ(plc_->outputs().purgeOpen, (std::array{true, true})) << ms;
+  }
+}
 TEST_F(PLC04, AbortClosesAldValvesAndOpensPurge) {
   run(makeTable(40));
   steps(25);

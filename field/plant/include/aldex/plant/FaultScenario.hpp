@@ -30,8 +30,8 @@ struct FaultScenario {
 
 // All faults of the run, known before it starts. The same scenario and seed give the same faults
 // with every compiler. Throws std::runtime_error if the injector refuses a written fault or the
-// plant cannot show it. heaterDeadTimeMs comes from the plant parameters: a heater fault that a
-// broken sensor covers by the time it reaches the reading is never seen.
+// plant cannot show it. heaterDeadTimeMs comes from the plant parameters: the output
+// reaches the heater that much later, and a heater fault shows only while there is power to lose.
 [[nodiscard]] FaultInjector makeFaults(const FaultScenario& scenario, std::uint64_t seed,
                                        int heaterDeadTimeMs);
 

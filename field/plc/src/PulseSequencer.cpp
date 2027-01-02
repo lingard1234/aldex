@@ -148,6 +148,8 @@ bool PulseSequencer::planned(std::uint16_t valve, const Position& at) const noex
 std::uint16_t PulseSequencer::request() const noexcept {
   std::uint16_t valves = 0;
   const Position now = ahead(0);
+  // The chamber was being purged until now and has to be until the first step begins.
+  if (now.elapsedMs < 0) valves |= kPurge;
   if (planned(common::kValvePurgeA, now)) valves |= common::kValvePurgeA;
   if (planned(common::kValvePurgeB, now)) valves |= common::kValvePurgeB;
   for (std::size_t v = 0; v < kAldValves; ++v) {

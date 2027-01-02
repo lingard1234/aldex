@@ -86,67 +86,91 @@ bool isPowerFault(FaultKind kind) noexcept {
   return kind == FaultKind::HeaterOpen || kind == FaultKind::HeaterWorn;
 }
 
-// While the hider lasts, the other fault changes no signal.
-bool hides(const FaultLabel& hider, const FaultLabel& fault) noexcept {
-  if (hider.module != fault.module) return false;
+constexpr std::int64_t kEndOfRun = std::numeric_limits<std::int64_t>::max();
+
+struct Span {
+  std::int64_t startNs = 0;
+  std::int64_t endNs = 0;
+};
+
+std::int64_t later(std::int64_t ns, std::int64_t delayNs) noexcept {
+  return ns > kEndOfRun - delayNs ? kEndOfRun : ns + delayNs;
+}
+
+// The time in which the hider keeps the other fault from changing any signal. Empty if it does not.
+Span hiddenSpan(const FaultLabel& hider, const FaultLabel& fault,
+                std::int64_t heaterDelayNs) noexcept {
+  if (hider.module != fault.module) return {};
+  const Span whole{.startNs = hider.startNs, .endNs = hider.endNs};
   switch (hider.kind) {
-    // The reading stays at its last value, and the interlock turns the heater off.
-    case FaultKind::SensorOpen:
-      return isPowerFault(fault.kind) || fault.kind == FaultKind::SensorOffset;
-    case FaultKind::HeaterOpen: return fault.kind == FaultKind::HeaterWorn;  // no power to lose
+    case FaultKind::SensorOpen:  // the reading stays at its last value
+      if (fault.kind == FaultKind::SensorOffset) return whole;
+      if (!isPowerFault(fault.kind)) return {};
+      // A heater fault cuts the power at once, and a repaired sensor shows the lost heat.
+      if (hider.endNs == kEndOfRun) return whole;
+      // The interlock turned the heater off meanwhile. That reaches the heater one dead time later,
+      // and then there is no power to lose.
+      return {.startNs = later(hider.startNs, heaterDelayNs),
+              .endNs = later(hider.endNs, heaterDelayNs)};
+    case FaultKind::HeaterOpen:  // no power to lose
+      return fault.kind == FaultKind::HeaterWorn ? whole : Span{};
     case FaultKind::ValveStuckClosed:
-      return fault.kind == FaultKind::ValveSlow && fault.part == hider.part;
-    default: return false;
+      return fault.kind == FaultKind::ValveSlow && fault.part == hider.part ? whole : Span{};
+    default: return {};
   }
 }
 
-// Whether the labels that match leave no gap from startNs to endNs.
-template <typename Match>
-bool covered(const std::vector<FaultLabel>& labels, std::int64_t startNs, std::int64_t endNs,
-             Match match) {
-  for (bool grew = true; grew && startNs < endNs;) {
+// Whether the spans leave no gap in the fault.
+bool covered(const FaultLabel& fault, const std::vector<Span>& spans) {
+  std::int64_t startNs = fault.startNs;
+  for (bool grew = true; grew && startNs < fault.endNs;) {
     grew = false;
-    for (const FaultLabel& label : labels) {
-      if (match(label) && label.startNs <= startNs && startNs < label.endNs) {
-        startNs = label.endNs;  // another one may follow at once
+    for (const Span& span : spans) {
+      if (span.startNs <= startNs && startNs < span.endNs) {
+        startNs = span.endNs;  // another one may follow at once
         grew = true;
       }
     }
   }
-  return startNs >= endNs;
+  return startNs >= fault.endNs;
 }
 
-// What hides the fault from start to end, or nothing.
-std::string_view hiderOf(const FaultLabel& fault, const std::vector<FaultLabel>& labels,
-                         std::int64_t heaterDelayNs) {
+// Why the fault never changes a signal, or nothing if it does.
+std::string whyHidden(const FaultLabel& fault, const std::vector<FaultLabel>& labels,
+                      std::int64_t heaterDelayNs) {
+  std::vector<Span> all;
+  if (isPowerFault(fault.kind)) {
+    // The first power comes one dead time after the start.
+    all.push_back({.startNs = 0, .endNs = heaterDelayNs});
+    if (covered(fault, all)) return "ends before the heater gets its first power";
+  }
   for (const FaultKind kind :
        {FaultKind::SensorOpen, FaultKind::HeaterOpen, FaultKind::ValveStuckClosed}) {
-    const auto hidesIt = [&](const FaultLabel& other) {
-      return other.kind == kind && hides(other, fault);
-    };
-    if (covered(labels, fault.startNs, fault.endNs, hidesIt)) return toString(kind);
+    std::vector<Span> spans;
+    for (const FaultLabel& other : labels) {
+      if (other.kind == kind) spans.push_back(hiddenSpan(other, fault, heaterDelayNs));
+    }
+    if (covered(fault, spans)) {
+      return "is hidden by " + std::string(toString(kind)) + " from start to end";
+    }
+    all.insert(all.end(), spans.begin(), spans.end());
   }
-  const auto anyHides = [&](const FaultLabel& other) { return hides(other, fault); };
-  if (covered(labels, fault.startNs, fault.endNs, anyHides)) return "other faults";
-  // Lost power reaches the reading one dead time later. Only the sensor matters by then.
-  constexpr std::int64_t kEnd = std::numeric_limits<std::int64_t>::max();
-  const auto later = [&](std::int64_t ns) {
-    return ns > kEnd - heaterDelayNs ? kEnd : ns + heaterDelayNs;
-  };
-  const auto breaksSensor = [&](const FaultLabel& other) {
-    return other.kind == FaultKind::SensorOpen && hides(other, fault);
-  };
-  if (isPowerFault(fault.kind) &&
-      covered(labels, later(fault.startNs), later(fault.endNs), breaksSensor)) {
-    return toString(FaultKind::SensorOpen);
-  }
-  return {};
+  return covered(fault, all) ? "is hidden by other faults from start to end" : "";
 }
 
 bool anyHidden(const std::vector<FaultLabel>& labels, std::int64_t heaterDelayNs) {
   return std::ranges::any_of(labels, [&](const FaultLabel& label) {
-    return !hiderOf(label, labels, heaterDelayNs).empty();
+    return !whyHidden(label, labels, heaterDelayNs).empty();
   });
+}
+
+// Whether the later fault shows depends on the recipe: a valve that is stuck open only once it has
+// opened, and a chamber without its pump that is at atmosphere after enough gas.
+bool mayHide(const FaultLabel& hider, const FaultLabel& fault) noexcept {
+  if (hider.module != fault.module || fault.startNs < hider.startNs) return false;
+  return (hider.kind == FaultKind::PumpStop && fault.kind == FaultKind::Leak) ||
+         (hider.kind == FaultKind::ValveStuckOpen && fault.kind == FaultKind::ValveSlow &&
+          fault.part == hider.part);
 }
 
 std::string describe(FaultKind kind, Module module, Part part) {
@@ -206,6 +230,12 @@ void injectRandom(FaultInjector& faults, const RandomFaults& random, std::uint64
     if (with.inject(request, 0) != FaultError::None || anyHidden(with.labels(), heaterDelayNs)) {
       continue;
     }
+    const FaultLabel& added = with.labels().back();
+    if (std::ranges::any_of(faults.labels(), [&](const FaultLabel& other) {
+          return mayHide(other, added) || mayHide(added, other);
+        })) {
+      continue;
+    }
     faults = std::move(with);
     --missing;
   }
@@ -258,10 +288,9 @@ FaultInjector makeFaults(const FaultScenario& scenario, std::uint64_t seed, int 
     if (!isVisible(request)) throw std::runtime_error(name + " is not simulated");
   }
   for (const FaultLabel& label : faults.labels()) {
-    const std::string_view hider = hiderOf(label, faults.labels(), heaterDelayNs);
-    if (!hider.empty()) {
-      throw std::runtime_error(describe(label.kind, label.module, label.part) + " is hidden by " +
-                               std::string(hider) + " from start to end");
+    const std::string why = whyHidden(label, faults.labels(), heaterDelayNs);
+    if (!why.empty()) {
+      throw std::runtime_error(describe(label.kind, label.module, label.part) + " " + why);
     }
   }
   if (scenario.random) {

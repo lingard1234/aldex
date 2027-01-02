@@ -173,25 +173,39 @@ TEST(PLT06, OffsetHiddenByABrokenSensorIsRefused) {
             std::string::npos);
 }
 
-// Lost power reaches the reading 2 s later. A sensor that is broken by then never shows it.
+// A heater fault cuts the power at once, so the temperature falls until the sensor breaks.
 TEST(PLT06, HeaterFaultHiddenByABrokenSensorIsRefused) {
   for (const std::string kind : {"kind: HEATER_OPEN, ", "kind: HEATER_WORN, strength: 0.3, "}) {
     const std::string broken = "kind: SENSOR_OPEN, start_ms: 5000";
     EXPECT_TRUE(hidden(broken, kind + "start_ms: 5000"));
-    EXPECT_TRUE(hidden(broken, kind + "start_ms: 3000"));
-    EXPECT_FALSE(hidden(broken, kind + "start_ms: 2999"));
-    EXPECT_TRUE(hidden(broken + ", duration_ms: 1000", kind + "start_ms: 3000, duration_ms: 1000"));
-    EXPECT_FALSE(
-        hidden(broken + ", duration_ms: 1000", kind + "start_ms: 3000, duration_ms: 1001"));
-    // Repaired before the effect arrives, but the interlock had turned the heater off anyway.
-    EXPECT_TRUE(hidden(broken + ", duration_ms: 1000", kind + "start_ms: 5000, duration_ms: 1000"));
+    EXPECT_FALSE(hidden(broken, kind + "start_ms: 4999"));
+    // Once the sensor is back, the reading shows the heat that was lost in the meantime.
+    const std::string repaired = broken + ", duration_ms: 1000";
+    EXPECT_FALSE(hidden(repaired, kind + "start_ms: 5000, duration_ms: 1000"));
+    // The interlock turned the heater off from 5 s to 6 s: one dead time later no power arrives.
+    EXPECT_TRUE(hidden(repaired, kind + "start_ms: 7000, duration_ms: 1000"));
+    EXPECT_FALSE(hidden(repaired, kind + "start_ms: 6999, duration_ms: 1000"));
+    EXPECT_FALSE(hidden(repaired, kind + "start_ms: 7000, duration_ms: 1001"));
   }
 }
 
+// No power has reached the heater by then, so there is none to lose.
+TEST(PLT06, HeaterFaultOverBeforeTheFirstPowerIsRefused) {
+  const auto refused = [](const std::string& fault) {
+    return errorOf("{faults: [{module: PM1, " + fault + "}]}").find("before the heater gets") !=
+           std::string::npos;
+  };
+  EXPECT_TRUE(refused("kind: HEATER_OPEN, duration_ms: 2000"));
+  EXPECT_FALSE(refused("kind: HEATER_OPEN, duration_ms: 2001"));
+  EXPECT_TRUE(refused("kind: HEATER_WORN, strength: 0.3, start_ms: 100, duration_ms: 1000"));
+  EXPECT_FALSE(refused("kind: HEATER_WORN, strength: 0.3"));
+  EXPECT_FALSE(refused("kind: SENSOR_OFFSET, strength: 3, duration_ms: 10"));
+}
+
 TEST(PLT06, FaultHiddenByAStrongerOneIsRefused) {
-  const std::string worn = "kind: HEATER_WORN, strength: 0.3, start_ms: 10";
-  EXPECT_TRUE(hidden("kind: HEATER_OPEN, start_ms: 10", worn));
-  EXPECT_FALSE(hidden("kind: HEATER_OPEN, start_ms: 11", worn));
+  const std::string worn = "kind: HEATER_WORN, strength: 0.3, start_ms: 5000";
+  EXPECT_TRUE(hidden("kind: HEATER_OPEN, start_ms: 5000", worn));
+  EXPECT_FALSE(hidden("kind: HEATER_OPEN, start_ms: 5001", worn));
   const std::string slow = "kind: VALVE_SLOW, part: ALD1, strength: 5, start_ms: 10";
   EXPECT_TRUE(hidden("kind: VALVE_STUCK_CLOSED, part: ALD1", slow));
   EXPECT_FALSE(hidden("kind: VALVE_STUCK_CLOSED, part: ALD2", slow));
@@ -211,13 +225,43 @@ TEST(PLT06, RandomFaultsNeverHideEachOther) {
           EXPECT_LT(other.startNs, broken.startNs) << seed;
         }
         if (other.kind == FaultKind::HeaterOpen || other.kind == FaultKind::HeaterWorn) {
-          EXPECT_LT(other.startNs + kDeadTimeMs * kMs, broken.startNs) << seed;
+          EXPECT_LT(other.startNs, broken.startNs) << seed;
           ++heaterBeforeSensor;
         }
       }
     }
   }
   EXPECT_GT(heaterBeforeSensor, 0);
+}
+
+// Whether these two show depends on the recipe, so a written pair is taken and a random one is not.
+TEST(PLT06, RandomFaultsAvoidPairsThatMayNotShow) {
+  const std::string slow = "kind: VALVE_SLOW, part: ALD1, strength: 5, start_ms: 10";
+  const std::string leak = "kind: LEAK, strength: 500, start_ms: 10";
+  EXPECT_FALSE(hidden("kind: VALVE_STUCK_OPEN, part: ALD1", slow));
+  EXPECT_FALSE(hidden("kind: PUMP_STOP", leak));
+
+  int leakFirst = 0;
+  int slowFirst = 0;
+  for (std::uint64_t seed = 0; seed < 4000; ++seed) {
+    const FaultInjector faults =
+        makeFaults({.faults = {}, .random = RandomFaults{.windowMs = 10'000}}, seed, kDeadTimeMs);
+    for (const FaultLabel& first : faults.labels()) {
+      for (const FaultLabel& other : faults.labels()) {
+        if (first.kind == FaultKind::PumpStop && other.kind == FaultKind::Leak) {
+          EXPECT_LT(other.startNs, first.startNs) << seed;
+          ++leakFirst;
+        }
+        if (first.kind == FaultKind::ValveStuckOpen && other.kind == FaultKind::ValveSlow &&
+            first.part == other.part) {
+          EXPECT_LT(other.startNs, first.startNs) << seed;
+          ++slowFirst;
+        }
+      }
+    }
+  }
+  EXPECT_GT(leakFirst, 0);
+  EXPECT_GT(slowFirst, 0);
 }
 
 TEST(PLT06, UnusableRandomWindowIsRefused) {
