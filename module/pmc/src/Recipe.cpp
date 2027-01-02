@@ -140,9 +140,29 @@ ProcessRecipe loadProcessRecipe(const std::filesystem::path& file, const std::st
   }
 }
 
-FdcParams loadFdcParams(const std::filesystem::path& /*file*/, const std::string& /*name*/,
-                        const std::string& /*module*/) {
-  return {};
+FdcParams loadFdcParams(const std::filesystem::path& file, const std::string& name,
+                        const std::string& module) {
+  try {
+    const std::string path = "recipes." + name + ".golden_dp_torr";
+    const YAML::Node golden = YAML::LoadFile(file.string())["recipes"][name]["golden_dp_torr"];
+    if (!golden) return {};
+    if (!golden.IsMap()) throw std::runtime_error(path + " has an invalid value");
+    const YAML::Node pm = golden[module];
+    if (!pm) return {};
+    const std::string pmPath = path + "." + module;
+    if (!pm.IsMap()) throw std::runtime_error(pmPath + " has an invalid value");
+    FdcParams fdc{
+        .goldenTorr = {read<double>(pm, "ald1", pmPath), read<double>(pm, "ald2", pmPath)}};
+    for (const double torr : fdc.goldenTorr) {
+      // 0 would mean "unknown" and switch the detection off without a word.
+      if (!(torr > 0.0 && std::isfinite(torr))) {
+        throw std::runtime_error(pmPath + " must be above 0");
+      }
+    }
+    return fdc;
+  } catch (const std::exception& e) {
+    throw std::runtime_error(file.string() + ": " + e.what());
+  }
 }
 
 std::string_view toString(RecipeError e) noexcept {

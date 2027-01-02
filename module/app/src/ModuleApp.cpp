@@ -1,6 +1,7 @@
 #include "aldex/app/ModuleApp.hpp"
 
 #include <array>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -56,7 +57,16 @@ void ModuleApp::writeFaultLabels(std::ostream& out, const plant::TimeSettings& s
   field_.plant().faults().writeLabels(out, settings, field_.nowNs());
 }
 
-void ModuleApp::logNewAlarms(std::ostream& /*out*/) {}
+void ModuleApp::logNewAlarms(std::ostream& out) {
+  // Ids only grow, and the oldest records may be gone by now.
+  for (const pmc::AlarmRecord& r : pm1_.alarms().records()) {
+    if (r.id <= loggedAlarmId_) continue;
+    loggedAlarmId_ = r.id;
+    out << std::format("{} t={}.{:03}s {} {} {} | action: {}\n", pmc::toString(r.severity),
+                       r.raisedAtMs / 1000, r.raisedAtMs % 1000, r.module, pmc::toString(r.code),
+                       pmc::alarmText(r), pmc::actionOf(r.code));
+  }
+}
 
 ipc::Bytes ModuleApp::handle(const ipc::Frame& frame) {
   if (frame.type != ipc::MessageType::Command) return {};
