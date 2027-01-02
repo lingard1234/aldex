@@ -8,6 +8,7 @@ namespace aldex::pmc {
 namespace {
 
 // Values of PMn.Pulse.State, see io_map.csv.
+constexpr double kPlcRunning = 1.0;
 constexpr double kPlcAborted = 3.0;
 constexpr double kPlcRejected = 4.0;
 
@@ -19,7 +20,8 @@ RecipeExecutor::RecipeExecutor(const std::string& module, TagService& tags)
       startTag_(module + ".Pulse.Start"),
       abortTag_(module + ".Pulse.Abort"),
       stateTag_(module + ".Pulse.State"),
-      cycleTag_(module + ".Pulse.Cycle") {}
+      cycleTag_(module + ".Pulse.Cycle"),
+      stepTag_(module + ".Pulse.Step") {}
 
 void RecipeExecutor::load(const common::StepTable& table) noexcept {
   table_ = table;
@@ -54,6 +56,17 @@ void RecipeExecutor::stop() {
 int RecipeExecutor::cyclesDone() const {
   // Before the start the register still holds the count of the last wafer.
   return started_ && !writeFailed_ ? static_cast<int>(tags_.value(cycleTag_)) : 0;
+}
+
+bool RecipeExecutor::running() const {
+  return started_ && !writeFailed_ && tags_.value(stateTag_) == kPlcRunning;
+}
+
+std::uint16_t RecipeExecutor::valves() const {
+  if (!running()) return 0;
+  const auto step = static_cast<int>(tags_.value(stepTag_));
+  if (step < 0 || step >= table_.stepCount) return 0;
+  return table_.steps[static_cast<std::size_t>(step)].valves;
 }
 
 bool RecipeExecutor::failed() const {

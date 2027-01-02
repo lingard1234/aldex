@@ -37,11 +37,14 @@ struct PmParams {
 struct Context {
   bool waferInside = false;
   bool gateOpen = false;
-  bool faultActive = false;  // heater break, stuck valve ... (not leaks)
+  bool faultActive = false;  // heater break ... (not leaks, not valves)
   bool heaterFault = false;  // HTR_OK = 0; also set faultActive
   // Separate from faultActive: a leaking module must still be able to START_PM, because the
   // leak check inside CLEAN is what finds the leak (TC-06).
   bool leakPresent = false;
+  // FDC-MP-01 and no good pulse since. Separate for the same reason: only the pulses of SEASON can
+  // show that the valve is repaired.
+  bool valveBroken = false;
   bool cleanRequired = false;
   double chamberTorr = 0.02;
   double tmTorr = 0.10;

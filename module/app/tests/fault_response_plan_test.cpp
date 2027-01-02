@@ -21,7 +21,7 @@ TEST(E17, TemperatureSpikeTurnsTheHeaterOffWithinOneScan) {
   ASSERT_TRUE(io.ok());
   constexpr std::int64_t kScanNs = 1'000'000;
   const plant::PlantParams params =
-      plant::loadPlantParams(ALDEX_PM_PARAMS_YAML, ALDEX_TIMING_PROFILE_YAML);
+      plant::loadPlantParams(ALDEX_PM_YAML, ALDEX_TIMING_PROFILE_YAML);
   // The heater starts at 25 C, so this reads about 475 C.
   const plant::FaultRequest spike{.kind = plant::FaultKind::SensorOffset, .strength = 450.0};
   const plant::FaultRequest broken{.kind = plant::FaultKind::SensorOpen};

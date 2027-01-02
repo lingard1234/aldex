@@ -39,7 +39,9 @@ CmdResult PMStateMachine::onCommand(Cmd c, const Context& ctx) {
       if (s_ == PMState::MonWait) return CmdResult::no(Reason::WaitApproval);
       if (s_ != PMState::Disabled) return CmdResult::no(Reason::NotIdle);
       if (ctx.waferInside) return CmdResult::no(Reason::WaferInside);
-      if (ctx.faultActive || ctx.leakPresent) return CmdResult::no(Reason::FaultActive);
+      if (ctx.faultActive || ctx.leakPresent || ctx.valveBroken) {
+        return CmdResult::no(Reason::FaultActive);
+      }
       if (ctx.cleanRequired || requalRequired_) return CmdResult::no(Reason::CleanRequired);
       enter(PMState::Idle);
       return CmdResult::ok();
@@ -347,6 +349,10 @@ std::string_view toString(Alarm a) noexcept {
     case Alarm::CleanRequired: return "PM-CLN-01";
     case Alarm::UnloadWaitTooLong: return "WT-01";
     case Alarm::PulsesStopped: return "PM-PLS-01";
+    case Alarm::MissingPulseOnce: return "FDC-MP-00";
+    case Alarm::PulseDeviation: return "FDC-PK-01";
+    case Alarm::TvLockHigh: return "FDC-TV-01";
+    case Alarm::TvLockTrend: return "FDC-TV-02";
   }
   return "?";
 }

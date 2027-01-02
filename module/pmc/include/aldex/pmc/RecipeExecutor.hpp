@@ -37,6 +37,9 @@ public:
 
   // Both as of the last TagService::poll(), and only of the run started last.
   [[nodiscard]] int cyclesDone() const;
+  // The PLC is running the table, and the valves of the step it is in.
+  [[nodiscard]] bool running() const;
+  [[nodiscard]] std::uint16_t valves() const;
   // The PLC refused the table, or an interlock stopped it.
   [[nodiscard]] bool failed() const;
 
@@ -51,6 +54,7 @@ private:
   std::string abortTag_;
   std::string stateTag_;
   std::string cycleTag_;
+  std::string stepTag_;
   common::StepTable table_;
   std::int64_t cycleMs_ = 0;
   bool started_ = false;

@@ -27,7 +27,7 @@ protected:
   }
 
   static plant::VirtualPlant makePlant(plant::FaultInjector faults = {}) {
-    return {plant::loadPlantParams(ALDEX_PM_PARAMS_YAML, ALDEX_TIMING_PROFILE_YAML), 42,
+    return {plant::loadPlantParams(ALDEX_PM_YAML, ALDEX_TIMING_PROFILE_YAML), 42,
             std::move(faults)};
   }
 
