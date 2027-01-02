@@ -33,6 +33,9 @@ SoftPlc::SoftPlc(const common::IoMap& map, InterlockTable interlocks)
       mfcAFlow_(map.at("PM1.MFC.A.FlowSV")),
       mfcBFlow_(map.at("PM1.MFC.B.FlowSV")),
       throttle_(map.at("PM1.Throttle.PositionSV")),
+      alarmNumber_(map.at("PC.Alarm.Number")),
+      chamberCommand_(map.at("PM1.Command.Number")),
+      transferCommand_(map.at("TMC.Command.Number")),
       transfer_(map),
       interlocks_(std::move(interlocks)) {
   // PM2 and PM3 do not exist yet and nothing can open them. Without this their
@@ -61,6 +64,18 @@ void SoftPlc::readInputs(const plant::PlantOutputs& in) {
       in.heaterSensorBreak ? std::numeric_limits<double>::quiet_NaN() : in.heaterC;
 
   transfer_.read(in.transfer, memory_, in_);
+
+  frame_.heaterC = static_cast<float>(in.heaterC);
+  frame_.chamberTorr = static_cast<float>(in.chamberTorr);
+  frame_.tmTorr = static_cast<float>(in.tmTorr);
+  frame_.bits = 0;
+  mark(in.heaterSensorBreak, common::kSensorBreak);
+  mark(in.gateClosed, common::kGateClosed);
+  mark(in.aldClosed[0], common::kAld1Closed);
+  mark(in.aldClosed[1], common::kAld2Closed);
+  mark(in.transfer.pm1Wafer, common::kWaferPresent);
+  mark(in.transfer.robots[0].motionTimeout, common::kAtmTimeout);
+  mark(in.transfer.robots[1].motionTimeout, common::kVtmTimeout);
 
   // For the PC. A value the register cannot hold leaves the old one, the interlocks use in_.
   (void)common::storeTag(memory_, heaterPv_, in.heaterC);
@@ -131,6 +146,40 @@ void SoftPlc::execute() {
   (void)common::storeTag(memory_, pulseAlarm_, static_cast<double>(sequencer_.alarm()));
   (void)common::storeTag(memory_, pulseCycle_, sequencer_.cyclesDone());
   (void)common::storeTag(memory_, pulseStep_, sequencer_.step());
+  record();
+}
+
+void SoftPlc::record() noexcept {
+  const auto number = [this](const common::IoTag& tag) {
+    return static_cast<std::int16_t>(common::loadTag(memory_, tag));
+  };
+  ++frame_.ms;
+  frame_.heaterSetC = static_cast<float>(common::loadTag(memory_, heaterSv_));
+  frame_.heaterDuty = static_cast<float>(out_.heaterDuty);
+  frame_.throttlePct = static_cast<float>(out_.throttlePct);
+  frame_.mfcSetSccm = {static_cast<float>(out_.mfcSetSccm[0]),
+                       static_cast<float>(out_.mfcSetSccm[1])};
+  mark(out_.heaterOn, common::kHeaterOn);
+  mark(out_.gateOpen, common::kGateOut);
+  mark(out_.aldOpen[0], common::kAld1Out);
+  mark(out_.aldOpen[1], common::kAld2Out);
+  mark(out_.purgeOpen[0], common::kPurgeAOut);
+  mark(out_.purgeOpen[1], common::kPurgeBOut);
+  frame_.interlockId = 0;
+  for (std::size_t o = 0; o < kOutputCount && frame_.interlockId == 0; ++o) {
+    frame_.interlockId = static_cast<std::int16_t>(interlocks_.blockedBy(static_cast<Output>(o)));
+  }
+  frame_.pulseState = static_cast<std::int16_t>(sequencer_.state());
+  frame_.pulseCycle = static_cast<std::int16_t>(sequencer_.cyclesDone());
+  frame_.pulseStep = static_cast<std::int16_t>(sequencer_.step());
+  frame_.alarm = number(alarmNumber_);
+  frame_.chamberCommand = number(chamberCommand_);
+  frame_.transferCommand = number(transferCommand_);
+  blackBox_->push(frame_);
+}
+
+void SoftPlc::mark(bool on, std::uint16_t bit) noexcept {
+  if (on) frame_.bits |= bit;
 }
 
 }  // namespace aldex::plc

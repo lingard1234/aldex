@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstddef>
+#include <span>
 #include <vector>
 
 namespace aldex::common {
@@ -29,11 +30,16 @@ public:
   // Called once per alarm, outside the hot path, so the allocation is fine.
   [[nodiscard]] std::vector<Frame> snapshot(std::size_t n = Capacity) const {
     if (n > size_) n = size_;
-    std::vector<Frame> out;
-    out.reserve(n);
-    const std::size_t start = (head_ + Capacity - n) % Capacity;
-    for (std::size_t i = 0; i < n; ++i) out.push_back(buf_[(start + i) % Capacity]);
+    std::vector<Frame> out(n);
+    copyTo(out);
     return out;
+  }
+
+  // The same into memory that is already there, for a caller that holds a lock. Skips the newest
+  // `skip` frames. out.size() + skip must not be more than size().
+  void copyTo(std::span<Frame> out, std::size_t skip = 0) const noexcept {
+    const std::size_t start = (head_ + 2 * Capacity - out.size() - skip) % Capacity;
+    for (std::size_t i = 0; i < out.size(); ++i) out[i] = buf_[(start + i) % Capacity];
   }
 
 private:

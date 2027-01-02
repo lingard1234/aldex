@@ -14,6 +14,7 @@
 #include <thread>
 #include <utility>
 
+#include "aldex/app/CauseReporter.hpp"
 #include "aldex/app/Config.hpp"
 #include "aldex/app/ModuleApp.hpp"
 #include "aldex/app/Options.hpp"
@@ -22,6 +23,7 @@
 #include "aldex/plant/TimeMode.hpp"
 #include "aldex/plant/TransferModel.hpp"
 #include "aldex/plant/VirtualPlant.hpp"
+#include "aldex/plc/CauseGrade.hpp"
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/pmc/Recipe.hpp"
 
@@ -93,6 +95,8 @@ int run(std::span<const char* const> args) {
   params.transfer = aldex::plant::loadTransferParams(config.robotParams);
   aldex::plant::FaultInjector faults =
       aldex::plant::makeFaults(options.faults, seed, params.heater.deadTimeMs);
+  aldex::app::CauseReporter reporter(config.blackboxDir, aldex::plc::chamberFacts(params),
+                                     faults.labels());
   // On the heap: too big for the stack.
   const auto app = std::make_unique<aldex::app::ModuleApp>(
       io.map, std::move(interlocks), aldex::plant::VirtualPlant(params, seed, std::move(faults)),
@@ -135,6 +139,8 @@ int run(std::span<const char* const> args) {
     app->tick();
     printTransfers(app->transferEvents());
     app->logNewAlarms(std::cout);
+    if (auto dump = app->takeDump(config.time.settings)) reporter.start(std::move(*dump));
+    if (const auto line = reporter.finished()) std::cout << *line << '\n';
     std::cout.flush();
     commands.service([&](const aldex::ipc::Frame& frame) { return app->handle(frame); });
     states.service([](const aldex::ipc::Frame&) { return aldex::ipc::Bytes{}; });
@@ -145,6 +151,8 @@ int run(std::span<const char* const> args) {
     std::this_thread::sleep_until(next);
   }
   if (const auto report = app->stopRealtime()) printTiming(*report);
+  if (auto dump = app->takeDump(config.time.settings, true)) reporter.start(std::move(*dump));
+  if (const auto line = reporter.finished(true)) std::cout << *line << '\n' << std::flush;
   if (options.labels) {
     app->writeFaultLabels(labels, config.time.settings);
     labels.close();

@@ -2,9 +2,13 @@
 // Soft PLC, one 1 ms scan at a time (PLC-01): copy all inputs, run the logic, write all outputs.
 // PM1, the robots and the load locks are wired. The interlocks already know the whole tool.
 
+#include <cstdint>
+#include <memory>
+
 #include "aldex/common/IoMap.hpp"
 #include "aldex/common/PlcMemory.hpp"
 #include "aldex/plant/VirtualPlant.hpp"
+#include "aldex/plc/BlackBoxRecorder.hpp"
 #include "aldex/plc/HeaterControl.hpp"
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/plc/PulseSequencer.hpp"
@@ -34,8 +38,14 @@ public:
   // The pulse log. Not in the PC's registers yet.
   [[nodiscard]] const PulseSequencer& pulses() const noexcept { return sequencer_; }
 
+  // One frame per scan (BBX-01). In realtime only with the lock of the PLC memory held.
+  [[nodiscard]] BlackBoxRecorder& blackBox() noexcept { return *blackBox_; }
+
 private:
   [[nodiscard]] PulseSequencer::In pulseInputs() const;
+  void record() noexcept;
+  void mark(bool on, std::uint16_t bit) noexcept;
+
   common::PlcMemory memory_;
   const common::IoTag& heaterPv_;
   const common::IoTag& heaterSv_;
@@ -60,6 +70,9 @@ private:
   const common::IoTag& mfcAFlow_;
   const common::IoTag& mfcBFlow_;
   const common::IoTag& throttle_;
+  const common::IoTag& alarmNumber_;
+  const common::IoTag& chamberCommand_;
+  const common::IoTag& transferCommand_;
 
   TransferIo transfer_;
   InterlockInputs in_;
@@ -67,6 +80,8 @@ private:
   HeaterControl heater_;
   Interlocks interlocks_;
   plant::PlantInputs out_;
+  common::ScanFrame frame_;  // the inputs of this scan, completed by record()
+  std::unique_ptr<BlackBoxRecorder> blackBox_ = std::make_unique<BlackBoxRecorder>();  // 0.7 MB
 };
 
 }  // namespace aldex::plc

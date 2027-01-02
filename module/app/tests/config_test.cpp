@@ -58,7 +58,7 @@ TEST(Config, RepositoryConfigIsValid) {
 TEST(Config, ErrorNamesTheKey) {
   const std::string good =
       "module: {io_map: a.csv, timing_profile: t.yaml, plant_params: p.yaml, recipe: r, "
-      "interlocks: b.yaml, robot_params: q.yaml, "
+      "interlocks: b.yaml, robot_params: q.yaml, blackbox_dir: d, "
       "command_port: 1, state_port: 2, state_period_ms: 100, "
       "time_mode: virtual, speed: 10, seed: 42}";
   EXPECT_EQ(errorOf(good), "");
@@ -71,6 +71,8 @@ TEST(Config, ErrorNamesTheKey) {
   EXPECT_NE(replaced("interlocks: b.yaml", "x: 1").find("module.interlocks is missing"),
             std::string::npos);
   EXPECT_NE(replaced("robot_params: q.yaml", "x: 1").find("module.robot_params is missing"),
+            std::string::npos);
+  EXPECT_NE(replaced("blackbox_dir: d", "x: 1").find("module.blackbox_dir is missing"),
             std::string::npos);
   EXPECT_NE(replaced("command_port: 1", "command_port: 70000").find("module.command_port"),
             std::string::npos);
@@ -91,7 +93,7 @@ TEST(Config, ErrorNamesTheKey) {
 TEST(Config, TimeSettings) {
   const std::string head =
       "module: {io_map: a.csv, timing_profile: t.yaml, plant_params: p.yaml, recipe: r, "
-      "interlocks: b.yaml, robot_params: q.yaml, "
+      "interlocks: b.yaml, robot_params: q.yaml, blackbox_dir: d, "
       "command_port: 1, state_port: 2, state_period_ms: 100, ";
   const Config fast = parse(head + "time_mode: virtual, speed: 100, seed: 18446744073709551615}");
   EXPECT_EQ(fast.time.settings.mode, aldex::plant::TimeMode::Virtual);
