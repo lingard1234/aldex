@@ -142,6 +142,54 @@ TEST(PLT06, FaultThePlantCannotShowIsRefused) {
   }
 }
 
+// A broken sensor keeps its last reading, so nothing that only moves the reading shows up.
+TEST(PLT06, FaultHiddenByABrokenSensorIsRefused) {
+  const auto refused = [](const std::string& broken, const std::string& other) {
+    const std::string first = "{kind: SENSOR_OPEN, module: PM1, " + broken + "}";
+    const std::string error = errorOf("{faults: [" + first + ", {module: PM1, " + other + "}]}");
+    EXPECT_EQ(error, errorOf("{faults: [{module: PM1, " + other + "}, " + first + "]}"));
+    EXPECT_TRUE(error.empty() || error.find("hidden by SENSOR_OPEN") != std::string::npos) << error;
+    return !error.empty();
+  };
+  const std::string tenToTwenty = "start_ms: 10, duration_ms: 10";
+  for (const std::string kind : {"kind: HEATER_OPEN, ", "kind: SENSOR_OFFSET, strength: 3, "}) {
+    EXPECT_TRUE(refused(tenToTwenty, kind + tenToTwenty));
+    EXPECT_FALSE(refused(tenToTwenty, kind + "start_ms: 9, duration_ms: 11"));
+    EXPECT_FALSE(refused(tenToTwenty, kind + "start_ms: 10, duration_ms: 11"));
+    EXPECT_TRUE(refused("start_ms: 10", kind + "start_ms: 10"));
+    EXPECT_FALSE(refused("start_ms: 10", kind + "start_ms: 9"));
+  }
+  // Two breaks in a row hide as much as one.
+  EXPECT_NE(errorOf("{faults: [{kind: SENSOR_OPEN, module: PM1, duration_ms: 10}, "
+                    "{kind: SENSOR_OPEN, module: PM1, start_ms: 10, duration_ms: 10}, "
+                    "{kind: HEATER_OPEN, module: PM1, start_ms: 5, duration_ms: 10}]}")
+                .find("hidden"),
+            std::string::npos);
+  // The valves have switches of their own.
+  EXPECT_FALSE(refused("start_ms: 0", "kind: VALVE_STUCK_OPEN, part: ALD1, start_ms: 5"));
+}
+
+TEST(PLT06, RandomFaultsNeverHideEachOther) {
+  for (std::uint64_t seed = 0; seed < 400; ++seed) {
+    const FaultInjector faults =
+        makeFaults({.faults = {}, .random = RandomFaults{.windowMs = 1000}}, seed);
+    for (const FaultLabel& broken : faults.labels()) {
+      if (broken.kind != FaultKind::SensorOpen) continue;
+      for (const FaultLabel& other : faults.labels()) {
+        if (other.kind != FaultKind::HeaterOpen && other.kind != FaultKind::SensorOffset) continue;
+        EXPECT_LT(other.startNs, broken.startNs) << seed;
+      }
+    }
+  }
+}
+
+TEST(PLT06, UnusableRandomWindowIsRefused) {
+  for (const std::int64_t windowMs : {std::int64_t{0}, std::int64_t{-1}, INT64_MAX}) {
+    EXPECT_THROW((void)makeFaults({.faults = {}, .random = RandomFaults{.windowMs = windowMs}}, 42),
+                 std::runtime_error);
+  }
+}
+
 TEST(PLT06, SameSeedGivesTheSameRandomFaults) {
   const FaultScenario scenario{.faults = {}, .random = RandomFaults{.windowMs = 1000}};
   std::array<int, 4> runsWith{};

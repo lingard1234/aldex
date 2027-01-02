@@ -77,6 +77,40 @@ FaultRequest readFault(const YAML::Node& node, const std::string& name) {
   return fault;
 }
 
+void requireWindow(const RandomFaults& random) {
+  require(random.windowMs > 0 && random.windowMs <= kMaxMs, "random.window_ms",
+          "between 1 and " + std::to_string(kMaxMs));
+}
+
+// A broken sensor keeps its last reading. A fault that only moves the reading and that it covers
+// from start to end is never seen.
+bool isHidden(const FaultLabel& fault, const std::vector<FaultLabel>& labels) {
+  if (fault.kind != FaultKind::HeaterOpen && fault.kind != FaultKind::SensorOffset) return false;
+  std::int64_t coveredNs = fault.startNs;
+  for (bool grew = true; grew && coveredNs < fault.endNs;) {
+    grew = false;
+    for (const FaultLabel& broken : labels) {
+      if (broken.kind == FaultKind::SensorOpen && broken.module == fault.module &&
+          broken.startNs <= coveredNs && coveredNs < broken.endNs) {
+        coveredNs = broken.endNs;  // another break may follow at once
+        grew = true;
+      }
+    }
+  }
+  return coveredNs >= fault.endNs;
+}
+
+bool anyHidden(const std::vector<FaultLabel>& labels) {
+  return std::ranges::any_of(labels,
+                             [&](const FaultLabel& label) { return isHidden(label, labels); });
+}
+
+std::string describe(FaultKind kind, Module module, Part part) {
+  std::string name = std::string(toString(kind)) + " " + std::string(toString(module));
+  if (part != Part::None) name += " " + std::string(toString(part));
+  return name;
+}
+
 bool isVisible(const FaultRequest& fault) {
   return fault.module == Module::Pm1 &&
          std::ranges::any_of(VirtualPlant::kVisibleFaults, [&](const FaultTarget& target) {
@@ -100,7 +134,7 @@ void injectRandom(FaultInjector& faults, const RandomFaults& random, std::uint64
   std::mt19937_64 rng(seed);
   auto missing = draw(rng, kMaxRandomFaults + 1);
   // Every target at most once, in random order. One that collides with a written fault or with
-  // one drawn before is refused, and the next takes its place.
+  // one drawn before, or that would hide one or be hidden, is dropped: the next takes its place.
   auto targets = VirtualPlant::kVisibleFaults;
   for (std::size_t left = targets.size(); left > 0 && missing > 0; --left) {
     const auto pick = static_cast<std::size_t>(draw(rng, static_cast<std::int64_t>(left)));
@@ -111,7 +145,10 @@ void injectRandom(FaultInjector& faults, const RandomFaults& random, std::uint64
         .part = target.part,
         .startNs = draw(rng, random.windowMs) * kNsPerMs,
         .strength = target.kind == FaultKind::SensorOffset ? drawOffsetC(rng) : 0.0};
-    if (faults.inject(request, 0) == FaultError::None) --missing;
+    FaultInjector with = faults;
+    if (with.inject(request, 0) != FaultError::None || anyHidden(with.labels())) continue;
+    faults = std::move(with);
+    --missing;
   }
 }
 
@@ -134,7 +171,7 @@ FaultScenario loadFaultScenario(const std::filesystem::path& file) {
     if (const YAML::Node random = root["random"]) {
       requireKeys(random, "random", {"window_ms"});
       scenario.random = RandomFaults{.windowMs = readMs(random, "window_ms", "random.window_ms")};
-      require(scenario.random->windowMs > 0, "random.window_ms", "above 0");
+      requireWindow(*scenario.random);
     }
     return scenario;
   } catch (const std::exception& e) {
@@ -153,16 +190,23 @@ FaultRequest parseFault(const std::string& yaml) {
 FaultInjector makeFaults(const FaultScenario& scenario, std::uint64_t seed) {
   FaultInjector faults;
   for (const FaultRequest& request : scenario.faults) {
-    std::string name =
-        std::string(toString(request.kind)) + " " + std::string(toString(request.module));
-    if (request.part != Part::None) name += " " + std::string(toString(request.part));
+    const std::string name = describe(request.kind, request.module, request.part);
     const FaultError error = faults.inject(request, 0);
     if (error != FaultError::None) {
       throw std::runtime_error(name + ": " + std::string(toString(error)));
     }
     if (!isVisible(request)) throw std::runtime_error(name + " is not simulated yet");
   }
-  if (scenario.random) injectRandom(faults, *scenario.random, seed);
+  for (const FaultLabel& label : faults.labels()) {
+    if (isHidden(label, faults.labels())) {
+      throw std::runtime_error(describe(label.kind, label.module, label.part) +
+                               " is hidden by SENSOR_OPEN from start to end");
+    }
+  }
+  if (scenario.random) {
+    requireWindow(*scenario.random);
+    injectRandom(faults, *scenario.random, seed);
+  }
   return faults;
 }
 
