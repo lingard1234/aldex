@@ -1,0 +1,14 @@
+# 고장 시나리오 예시. 쓰는 방법과 고장 종류는 field/README.md의 "고장 주입"에 있다.
+#   build/module/app/aldex_module --scenario config/fault-scenario.example.yaml --labels labels.csv
+faults: # 정해 둔 고장
+  - kind: SENSOR_OFFSET # 온도 센서가 5초부터 10초 동안 8 ℃ 높게 읽음
+    module: PM1
+    start_ms: 5000 # 시뮬레이션 시간. 빼면 시작하자마자
+    duration_ms: 10000 # 빼면 실행이 끝날 때까지
+    strength: 8
+  - kind: VALVE_STUCK_CLOSED # 20초부터 ALD 밸브 1이 열리지 않음
+    module: PM1
+    part: ALD1
+    start_ms: 20000
+random: # 랜덤 고장 0~3개. config의 seed가 같으면 같은 고장
+  window_ms: 60000 # 이 시간 안에 시작

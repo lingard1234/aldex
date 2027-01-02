@@ -5,8 +5,12 @@
 // ChamberModel (PLT-02) the pressure and valve part once the PLC drives flows and throttle.
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <utility>
+
+#include "aldex/plant/FaultInjector.hpp"
 
 namespace aldex::plant {
 
@@ -27,8 +31,28 @@ struct PlantOutputs {  // read by the PLC
   std::array<bool, 2> aldClosed{true, true};
 };
 
+struct FaultTarget {
+  FaultKind kind = FaultKind::HeaterOpen;
+  Part part = Part::None;
+};
+
 class VirtualPlant {
 public:
+  // The faults of PM1 that change a signal here. The others need HeaterModel, ChamberModel or a
+  // robot, and a label for a fault nobody could see would be a wrong answer key.
+  static constexpr std::array<FaultTarget, 7> kVisibleFaults{{
+      {.kind = FaultKind::HeaterOpen},
+      {.kind = FaultKind::SensorOpen},
+      {.kind = FaultKind::SensorOffset},
+      {.kind = FaultKind::ValveStuckOpen, .part = Part::Ald1},
+      {.kind = FaultKind::ValveStuckOpen, .part = Part::Ald2},
+      {.kind = FaultKind::ValveStuckClosed, .part = Part::Ald1},
+      {.kind = FaultKind::ValveStuckClosed, .part = Part::Ald2},
+  }};
+
+  VirtualPlant() = default;
+  explicit VirtualPlant(FaultInjector faults) : faults_(std::move(faults)) {}
+
   static constexpr std::int64_t kStepNs = 100'000;  // 0.1 ms
 
   // The clock stops at its limit (292 years) instead of overflowing.
@@ -39,19 +63,31 @@ public:
 
   // One 0.1 ms step.
   void step() noexcept {
+    const ModuleFaults faults = faults_.at(Module::Pm1, timeNs_);
     timeNs_ = nextTimeNs(timeNs_);
     constexpr double kAmbientC = 25.0;
-    out_.heaterC = in_.heaterOn ? in_.heaterSetC : kAmbientC;
+    const double actualC = in_.heaterOn && !faults.heater.heaterOpen ? in_.heaterSetC : kAmbientC;
+    out_.heaterSensorBreak = faults.heater.sensorOpen;
+    // A broken sensor stays at its last reading, as in HeaterModel.
+    if (!out_.heaterSensorBreak) out_.heaterC = actualC + faults.heater.sensorOffsetC;
     out_.gateClosed = !in_.gateOpen;
-    out_.aldClosed = {!in_.aldOpen[0], !in_.aldOpen[1]};
+    for (std::size_t i = 0; i < out_.aldClosed.size(); ++i) {
+      const ValveFaults& valve = faults.chamber.ald[i];
+      const bool wasOpen = !out_.aldClosed[i];
+      // Stuck open: does not close any more. Stuck closed: does not open any more.
+      const bool open = in_.aldOpen[i] ? wasOpen || !valve.stuckClosed : wasOpen && valve.stuckOpen;
+      out_.aldClosed[i] = !open;
+    }
   }
 
   void write(const PlantInputs& in) noexcept { in_ = in; }
   [[nodiscard]] const PlantOutputs& read() const noexcept { return out_; }
   // Simulation time since the start.
   [[nodiscard]] std::int64_t timeNs() const noexcept { return timeNs_; }
+  [[nodiscard]] const FaultInjector& faults() const noexcept { return faults_; }
 
 private:
+  FaultInjector faults_;  // fixed for the run, so a thread may read it while it steps
   PlantInputs in_;
   PlantOutputs out_;
   std::int64_t timeNs_ = 0;

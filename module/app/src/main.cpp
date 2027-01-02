@@ -1,11 +1,14 @@
-// Module process. Usage: aldex_module [config file]
+// Module process. The command line is in Options.hpp.
+#include <array>
 #include <chrono>
 #include <csignal>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -13,7 +16,9 @@
 
 #include "aldex/app/Config.hpp"
 #include "aldex/app/ModuleApp.hpp"
+#include "aldex/app/Options.hpp"
 #include "aldex/ipc/FrameServer.hpp"
+#include "aldex/plant/FaultScenario.hpp"
 #include "aldex/plant/TimeMode.hpp"
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/pmc/Recipe.hpp"
@@ -36,8 +41,9 @@ void printTiming(const aldex::plc::RealtimeReport& r) {
             << std::flush;
 }
 
-int run(int argc, char** argv) {
-  const aldex::app::Config config = aldex::app::loadConfig(argc > 1 ? argv[1] : "config/aldex.yml");
+int run(std::span<const char* const> args) {
+  const aldex::app::Options options = aldex::app::parseOptions(args);
+  const aldex::app::Config config = aldex::app::loadConfig(options.config);
   std::cout << "Module: " << aldex::plant::logHeader(config.time.settings) << '\n' << std::flush;
   if (!config.time.warning.empty()) std::cerr << "Module: warning: " << config.time.warning << '\n';
   std::ifstream csv(config.ioMap);
@@ -62,21 +68,34 @@ int run(int argc, char** argv) {
   if (!interlocks.ok())
     std::cerr << "Module: hard interlocks unusable, all dangerous outputs stay off\n";
 
+  aldex::plant::FaultInjector faults =
+      aldex::plant::makeFaults(options.faults, config.time.settings.seed);
   // On the heap: too big for the stack.
-  const auto app = std::make_unique<aldex::app::ModuleApp>(io.map, std::move(interlocks),
-                                                           config.time.settings.mode);
+  const auto app = std::make_unique<aldex::app::ModuleApp>(
+      io.map, std::move(interlocks), config.time.settings.mode, std::move(faults));
   if (!app->loadRecipe(recipe.recipe)) throw std::runtime_error("cannot load the recipe");
   aldex::ipc::FrameServer commands(config.commandPort);
   aldex::ipc::FrameServer states(config.statePort);
   std::cout << "Module: commands on " << commands.port() << ", state on " << states.port() << '\n'
             << std::flush;
 
+  // Opened before the run, so a path that cannot be written does not cost a whole run.
+  std::ofstream labels;
+  if (options.labels) {
+    const std::array inputs{options.config, options.scenario.value_or(""), config.ioMap,
+                            config.timingProfile, config.interlocks};
+    aldex::app::requireNotAnInput(*options.labels, inputs);
+    labels.open(*options.labels);
+    if (!labels) throw std::runtime_error("cannot write " + options.labels->string());
+  }
+
   const auto ticksPerState =
       static_cast<std::uint32_t>(config.statePeriodMs / aldex::app::ModuleApp::kTickMs);
   // The wall clock only paces the loop, speed only shortens the wait. All logic counts ticks.
   const std::chrono::microseconds wait(aldex::app::ModuleApp::kTickMs * 1000 /
                                        config.time.settings.speed);
-  // Ctrl+C and kill end the loop, so the timing of a realtime run is printed.
+  // Ctrl+C and kill end the loop, so the timing of a realtime run is printed and the
+  // fault labels are written.
   (void)std::signal(SIGINT, requestStop);
   (void)std::signal(SIGTERM, requestStop);
   auto next = std::chrono::steady_clock::now();
@@ -91,6 +110,11 @@ int run(int argc, char** argv) {
     std::this_thread::sleep_until(next);
   }
   if (const auto report = app->stopRealtime()) printTiming(*report);
+  if (options.labels) {
+    app->writeFaultLabels(labels, config.time.settings);
+    labels.close();
+    if (!labels) throw std::runtime_error("cannot write " + options.labels->string());
+  }
   return 0;
 }
 
@@ -98,7 +122,8 @@ int run(int argc, char** argv) {
 
 int main(int argc, char** argv) {
   try {
-    return run(argc, argv);
+    const std::span<const char* const> args(argv, static_cast<std::size_t>(argc));
+    return run(args.empty() ? args : args.subspan(1));
   } catch (const std::exception& e) {
     std::cerr << "Module: " << e.what() << '\n';
     return 1;

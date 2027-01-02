@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "aldex/common/IoMap.hpp"
+#include "aldex/plant/FaultInjector.hpp"
 #include "aldex/plant/VirtualPlant.hpp"
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/plc/SoftPlc.hpp"
@@ -15,8 +16,9 @@ class VirtualField {
 public:
   static constexpr int kStepsPerScan = 10;  // 0.1 ms plant step, 1 ms scan
 
-  // Throws like SoftPlc. map must outlive the field.
-  VirtualField(const common::IoMap& map, InterlockTable interlocks);
+  // Throws like SoftPlc. map must outlive the field. faults happen in the plant.
+  VirtualField(const common::IoMap& map, InterlockTable interlocks,
+               plant::FaultInjector faults = {});
 
   // 1 ms: 10 plant steps, then one PLC scan.
   void scan();

@@ -18,13 +18,14 @@
 | W1 | PM 상태 머신 무작위 명령 (PMC 명세 2장) | [`pm_random_test.cpp`](../module/pmc/tests/pm_random_test.cpp) | 1 (구현) |
 | W2 | 물리 모델, 센서 프로필 (PLT-01, 02, 05) | [`plant_plan_test.cpp`](../field/plant/tests/plant_plan_test.cpp) | 29 (28 구현) |
 | W2 | 고장 주입기 (PLT-06의 1, 3) | [`fault_injector_test.cpp`](../field/plant/tests/fault_injector_test.cpp) | 13 (구현) |
+| W2 | 고장 시나리오, 랜덤 고장, Module 연결 (PLT-06의 2, 4) | [`fault_scenario_test.cpp`](../field/plant/tests/fault_scenario_test.cpp), [`options_test.cpp`](../module/app/tests/options_test.cpp) | 14 (구현) |
 | W2 | 가상 시간, 배속, 로그 헤더 (PLT-04의 1, 3, 4) | [`time_mode_test.cpp`](../field/plc/tests/time_mode_test.cpp) | 6 (구현) |
 | W2 | 실제 시간 모드 (PLT-04의 2) | [`realtime_test.cpp`](../field/plc/tests/realtime_test.cpp) | 6 (구현) |
 | W2 | 레시피 변환과 실행 (PMC-01) | [`recipe_test.cpp`](../module/pmc/tests/recipe_test.cpp), [`recipe_run_test.cpp`](../module/app/tests/recipe_run_test.cpp) | 27 (구현) |
 | W2~W4 | PC와 PLC 통신 (PIF-01~05) | [`plc_interface_plan_test.cpp`](../module/pmc/tests/plc_interface_plan_test.cpp) | 27 |
 | W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 67 (52 구현) |
 | W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp) | 22 |
-| W3~W5 | 장애 반응 시간 (E17) | [`fault_response_plan_test.cpp`](../module/app/tests/fault_response_plan_test.cpp) | 6 |
+| W3~W5 | 장애 반응 시간 (E17) | [`fault_response_plan_test.cpp`](../module/app/tests/fault_response_plan_test.cpp) | 6 (1 구현) |
 | W5 | 로봇, 로드락 (TMC-02, 03) | [`tmc_test.cpp`](../module/tmc/tests/tmc_test.cpp) | 26 (구현) |
 | W5 | 잡, 스케줄러, 알람 집계 (JOB-01, 02, SCH-01, 02, ALM-01, 03, SYS-02) | [`ctc/Aldex.Ctc.Tests/`](../ctc/Aldex.Ctc.Tests) | 22 (16 구현) |
 | W2 | 주기와 출처 표시 (타이밍 모델) | [`timing_profile_test.cpp`](../module/app/tests/timing_profile_test.cpp) | 2 (구현) |
@@ -36,7 +37,6 @@
 
 | 주차 | 대상 | 확인할 것 |
 | --- | --- | --- |
-| W2 | 고장 주입 연결 (PLT-06의 2, 4) | 시나리오 파일(yaml)과 CLI로 넣은 고장이 Module에서 돈다, 잘못된 파일은 이유와 함께 거절, 같은 시드면 같은 랜덤 고장 0~3개 |
 | W6 | MMI (UI-01, 02, 04) | CTC가 끊기면 조작 버튼 비활성, 원인이 남은 알람은 CLEAR 거절 사유 표시, 데이터가 빠진 구간은 선을 끊어 표시. ViewModel만 테스트 |
 | W7 | HSMS, SECS-II (GEM-01~05) | 임의 메시지를 인코딩하고 디코딩하면 원본과 같음, T3·T7 초과 처리, Local 상태에서 원격 명령 거절 |
 | W7 | MES (MES-01, 02) | 같은 이벤트를 두 번 받아도 한 번만 저장, 순서가 뒤바뀐 이벤트 정렬, HCACK 거절 처리 |
@@ -60,7 +60,7 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 | 온도 정확도 | 오버슈트, 정착 시간, 정상 상태 RMS, On/Off, PID, Cascade 비교 | E8 | PLT-01, PLC-05, PMC-03 |
 | 압력, 유량 정확도 | 펄스 중 최대 편차, 정착 시간 | E9, E10 | PLT-02, PLC-05, PMC-04 |
 | 로봇 | 위치 오차, 이동 시간 | E11 | PLT-03, TMC-01 |
-| 장애 반응 | 감지 시간, 안전 상태 도달 시간 | E17 | 아래 표 |
+| 장애 반응 | 감지 시간, 안전 상태 도달 시간 | [E17](experiments/E17.md) | 아래 표 |
 | 원인 파악 | 원인 적중률, 원인을 찾는 데 걸린 시간, 리플레이 재현율 | E18 | 아래 설명 |
 | 부하 | PM 1대와 3대에서 지터, CPU, 큐 깊이, 유실, 명령 지연 | E19 | PM 3대(W5), IPC-01, BBX-01 |
 

@@ -44,7 +44,7 @@ PC는 한 사이클의 밸브 순서를 `PM1.Pulse.Table`부터 198워드로 내
 
 ## 고장 주입
 
-`FaultInjector`에 고장의 종류, 대상, 시작 시각, 지속 시간, 강도를 넣으면 그 시각에 모델이 고장 난 것처럼 움직인다. 아직 Module에 연결하지 않아 테스트에서만 쓴다.
+`FaultInjector`에 고장의 종류, 대상, 시작 시각, 지속 시간, 강도를 넣으면 그 시각에 모델이 고장 난 것처럼 움직인다.
 
 | 고장 | 대상 | 강도 | 모델에서 일어나는 일 |
 | --- | --- | --- | --- |
@@ -63,6 +63,23 @@ PC는 한 사이클의 밸브 순서를 `PM1.Pulse.Table`부터 198워드로 내
 - 고장 상태를 따로 저장하지 않고 받은 고장 목록과 시각으로 매번 계산한다. 목록이 같으면 리플레이에서도 똑같이 고장 난다.
 - 받은 고장은 정답 라벨로 남고 `writeLabels()`가 CSV로 쓴다. 신호 로그와 섞지 않는 것은 고장 탐지를 채점할 때 쓰기 위해서다.
 - `labels()`에는 아직 시작하지 않은 예약도 있다. CSV에는 실제로 일어난 것만 쓴다. 실행이 끝난 뒤에 시작할 예약은 빼고, 실행보다 길게 잡은 고장의 끝은 실행이 끝난 시각으로 적는다.
+
+### Module에 고장 넣기
+
+Module을 켤 때 정한다. 실행 중에 넣는 것은 UI-07에서 만든다.
+
+```bash
+build/module/app/aldex_module --scenario config/fault-scenario.example.yaml --labels labels.csv
+build/module/app/aldex_module --fault '{kind: SENSOR_OPEN, module: PM1, start_ms: 5000}' --labels labels.csv
+```
+
+- `--scenario`는 파일로, `--fault`는 같은 모양의 한 줄로 넣는다. 함께 쓸 수 있고 `--fault`는 여러 번 쓸 수 있다. 파일의 키는 [`fault-scenario.example.yaml`](../config/fault-scenario.example.yaml)에 설명이 있다.
+- `start_ms`를 빼면 시작하자마자, `duration_ms`를 빼면 실행이 끝날 때까지 고장 난다. 모르는 키나 잘못된 값이 있으면 이유를 적고 시작하지 않는다.
+- 고장을 넣을 때는 `--labels`가 꼭 있어야 한다. Ctrl+C나 `kill`로 끝낼 때 정답 라벨을 이 파일에 쓴다. 강제 종료(`kill -9`)하면 남지 않는다.
+- 센서 단선은 온도 값을 멈추게 한다. 히터 단선이나 센서 오프셋이 센서 단선 동안에만 일어나면 신호에 나타나지 않으므로 거절한다. 랜덤 고장은 그런 조합을 피해 뽑는다.
+- 라벨 파일이 설정이나 시나리오 파일과 같은 파일이면 시작하지 않는다.
+- `random`을 쓰면 `window_ms` 안의 아무 때나 시작하는 고장을 0~3개 더한다. 설정의 `seed`가 같으면 같은 고장이다. 고장은 실행이 끝날 때까지 가고, 센서 오프셋은 ±0.1~10 ℃에서 고른다. 지속 시간과 크기는 명세서에 없어 정한 것이다.
+- 지금 Module의 임시 플랜트에서 신호가 바뀌는 것은 PM1의 `HEATER_OPEN`, `SENSOR_OPEN`, `SENSOR_OFFSET`과 ALD1, ALD2의 밸브 고착뿐이다. 나머지는 넣어도 아무 일이 없어 정답 라벨이 틀리게 되므로 거절한다. 모델을 연결할 때 `VirtualPlant::kVisibleFaults`에 더한다.
 
 ## 플랜트 파라미터
 
