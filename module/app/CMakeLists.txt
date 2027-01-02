@@ -22,3 +22,7 @@ target_compile_definitions(module_app_tests PRIVATE
   ALDEX_CONFIG_YML="${PROJECT_SOURCE_DIR}/config/aldex.yml"
   ALDEX_TIMING_PROFILE_YAML="${PROJECT_SOURCE_DIR}/config/timing-profile.yaml")
 gtest_discover_tests(module_app_tests)
+
+# E18. Run with `make exp E=E18`.
+add_executable(aldex_cause_bench bench/cause_bench.cpp)
+target_link_libraries(aldex_cause_bench PRIVATE aldex_module_app aldex_warnings)
