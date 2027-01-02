@@ -104,6 +104,24 @@ TEST(CommandTable, ApproveOnlyInMonWait) {
   EXPECT_EQ(sm.state(), PMState::Idle);
 }
 
+// A wafer that is still inside may leave. Nothing may come in.
+TEST(CommandTable, GateRequestInDisabledIsForUnloadingOnly) {
+  PMStateMachine sm;
+  Context ctx;
+  ctx.chamberTorr = 0.02;
+  ASSERT_TRUE(sm.onCommand(Cmd::Disable, ctx).accepted);
+  EXPECT_EQ(sm.onCommand(Cmd::GateReq, ctx).reason, Reason::NotIdle);
+  ctx.waferInside = true;
+  EXPECT_TRUE(sm.onCommand(Cmd::GateReq, ctx).accepted);
+  EXPECT_EQ(sm.state(), PMState::Disabled);
+  ctx.chamberTorr = 1.0;
+  EXPECT_EQ(sm.onCommand(Cmd::GateReq, ctx).reason, Reason::Il05Pressure);
+  ctx.aldValveOpen = true;
+  EXPECT_EQ(sm.onCommand(Cmd::GateReq, ctx).reason, Reason::Il05Valve);
+  ctx.otherTmGateOpen = true;
+  EXPECT_EQ(sm.onCommand(Cmd::GateReq, ctx).reason, Reason::Il09OtherGate);
+}
+
 TEST(CommandTable, GateRequestChecksIl09ThenIl05) {
   PMStateMachine sm;
   Context ctx;

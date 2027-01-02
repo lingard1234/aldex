@@ -72,7 +72,12 @@ CmdResult PMStateMachine::onCommand(Cmd c, const Context& ctx) {
       return CmdResult::ok();
 
     case Cmd::GateReq:
-      if (s_ != PMState::Idle && s_ != PMState::Done) return CmdResult::no(Reason::NotIdle);
+      // A disabled chamber may only give its wafer back. ENABLE and START_PM both refuse while the
+      // wafer is inside, so without this the wafer could never leave.
+      if (s_ != PMState::Idle && s_ != PMState::Done &&
+          !(s_ == PMState::Disabled && ctx.waferInside)) {
+        return CmdResult::no(Reason::NotIdle);
+      }
       if (ctx.otherTmGateOpen) return CmdResult::no(Reason::Il09OtherGate);
       if (ctx.aldValveOpen) return CmdResult::no(Reason::Il05Valve);
       if (ctx.chamberTorr > ctx.tmTorr) return CmdResult::no(Reason::Il05Pressure);

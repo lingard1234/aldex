@@ -42,7 +42,7 @@
 | `STATION_BUSY` | 로봇이 쓰고 있는 로드락을 펌프하거나 벤트하려 함 |
 | `STATION_EMPTY`, `STATION_OCCUPIED`, `ARM_OCCUPIED` | 출발지가 비었음, 도착지나 로봇 팔에 웨이퍼가 있음 |
 | `ATM_DOOR_OPEN`, `VACUUM_GATE_OPEN` | 펌프할 때 대기 쪽 도어가, 벤트할 때 진공 쪽 게이트가 열려 있음 |
-| `NOT_IDLE`, `IL05_PRESSURE` 등 | PM1이 `GATE_REQ`를 거절하는 사유 그대로 |
+| `NOT_IDLE`, `IL05_PRESSURE` 등 | PM1이 `GATE_REQ`를 거절하는 사유 그대로. `DISABLED`인 PM1은 웨이퍼를 꺼내는 것만 받고, 넣는 것은 `NOT_IDLE`로 거절한다 |
 
 로봇이 PM1로 웨이퍼를 넣거나 빼는 동안 `PM1`의 `RUN`과 `START_PM`은 `GATE_OPEN`으로 거절합니다.
 
