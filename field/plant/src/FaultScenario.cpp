@@ -56,7 +56,7 @@ void requireKeys(const YAML::Node& section, const std::string& name,
   std::set<std::string> seen;
   for (const auto& entry : section) {
     const auto key = entry.first.as<std::string>();
-    const std::string path = name + "." + key;
+    const std::string path = std::string(name).append(".").append(key);
     if (std::ranges::find(known, key) == known.end()) {
       throw std::runtime_error(path + " is not a known key");
     }
