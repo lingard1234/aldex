@@ -260,6 +260,31 @@ TEST(AlarmManager, ClearIsRefusedWhileTheCauseRemains) {
   *causeGone = true;
   EXPECT_EQ(alarms.clear(id, "kim", 3), AlarmReply::Ok);
 }
+// The CTC gets what changed since it last asked, so no change may go unnoticed.
+TEST(AlarmManager, EveryChangeRaisesTheRevision) {
+  const bool causeGone = true;
+  AlarmManager alarms = manager(causeGone);
+  std::uint64_t last = alarms.revision();
+  const auto changed = [&] {
+    const std::uint64_t before = std::exchange(last, alarms.revision());
+    return last > before && alarms.records().back().revision == last;
+  };
+  const std::uint32_t id = alarms.raise(Alarm::PumpDownTimeout, "PM1", 1);
+  EXPECT_TRUE(changed());
+  (void)alarms.raise(Alarm::PumpDownTimeout, "PM1", 2);
+  EXPECT_TRUE(changed());
+  ASSERT_EQ(alarms.ack(id, "kim", 3), AlarmReply::Ok);
+  EXPECT_TRUE(changed());
+  ASSERT_EQ(alarms.clear(id, "kim", 4), AlarmReply::Ok);
+  EXPECT_TRUE(changed());
+  (void)alarms.raise(Alarm::PumpDownTimeout, "PM1", 5);
+  EXPECT_TRUE(changed());
+  alarms.newJob(6);
+  EXPECT_TRUE(changed());
+  EXPECT_EQ(alarms.ack(id, "kim", 7), AlarmReply::NotActive);
+  EXPECT_FALSE(changed());
+}
+
 TEST(AlarmManager, WarningsNeedNoAck) {
   const bool causeGone = true;
   AlarmManager alarms = manager(causeGone);

@@ -130,6 +130,7 @@ int run(std::span<const char* const> args) {
   // fault labels are written.
   (void)std::signal(SIGINT, requestStop);
   (void)std::signal(SIGTERM, requestStop);
+  std::uint32_t connection = 0;
   auto next = std::chrono::steady_clock::now();
   for (std::uint32_t tick = 0; stopRequested == 0; ++tick) {
     app->tick();
@@ -138,6 +139,13 @@ int run(std::span<const char* const> args) {
     std::cout.flush();
     commands.service([&](const aldex::ipc::Frame& frame) { return app->handle(frame); });
     states.service([](const aldex::ipc::Frame&) { return aldex::ipc::Bytes{}; });
+    if (states.connections() != connection) {
+      connection = states.connections();
+      app->resendAlarms();
+    }
+    if (states.connected()) {
+      for (const aldex::ipc::Bytes& alarm : app->takeAlarmFrames()) states.send(alarm);
+    }
     if (tick % ticksPerState == 0) {
       states.send(aldex::ipc::encode(tick / ticksPerState, app->state()));
     }

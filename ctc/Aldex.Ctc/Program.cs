@@ -1,11 +1,17 @@
 // CTC process. Usage: Aldex.Ctc [config file]
-// So far it only passes commands and state between the MMI and the module.
-// W5 adds jobs, the scheduler, alarms and soft interlocks.
+// Passes commands and state between the MMI and the module, and collects the alarms.
+// W5 adds jobs, the scheduler and soft interlocks.
+using System.Diagnostics;
 using Aldex.Ctc;
+using Aldex.Ctc.Alarms;
 using Aldex.Ctc.Mmi;
 using Aldex.Ctc.Module;
 
-var config = Config.Load(args is [var file, ..] ? file : "config/aldex.yml");
+var configFile = args is [var file, ..] ? file : "config/aldex.yml";
+var config = Config.Load(configFile);
+var definitions = AlarmDefinitions.Load(Path.Combine(Path.GetDirectoryName(configFile)!, config.Ctc.Alarms));
+var running = Stopwatch.StartNew();
+var alarms = new AlarmBook(definitions, () => running.Elapsed);
 
 using var stop = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>
@@ -18,8 +24,9 @@ var module = new ModuleLink(
     config.Module.CommandPort,
     config.Module.StatePort,
     TimeSpan.FromMilliseconds(config.Ctc.ModuleRetryMs),
-    TimeSpan.FromMilliseconds(config.Ctc.ModuleReplyTimeoutMs));
-var mmi = new MmiServer(config.Ctc.MmiPort, TimeSpan.FromMilliseconds(config.Ctc.MmiStatePeriodMs), module);
+    TimeSpan.FromMilliseconds(config.Ctc.ModuleReplyTimeoutMs),
+    alarms);
+var mmi = new MmiServer(config.Ctc.MmiPort, TimeSpan.FromMilliseconds(config.Ctc.MmiStatePeriodMs), module, alarms);
 mmi.Start();
 Console.WriteLine($"CTC: MMI port {mmi.Port}");
 try
