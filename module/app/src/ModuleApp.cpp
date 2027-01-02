@@ -67,8 +67,10 @@ void ModuleApp::tick() {
   }
   // With SimDriver this cannot fail. PIF-03 / PIF-05 handle a lost PLC.
   (void)tags_.poll();
-  transferEvents_ = tmc_.tick(kTickMs, pm1_.handle(pmc::Cmd::GateReq).accepted);
   pm1_.setWaferInside(tags_.value("PM1.Wafer.Present") != 0.0);
+  pm1_.setOtherTmGateOpen(tags_.value("LLA.Gate.Closed") == 0.0 ||
+                          tags_.value("LLB.Gate.Closed") == 0.0);
+  transferEvents_ = tmc_.tick(kTickMs, pm1_.handle(pmc::Cmd::GateReq).accepted);
   pm1_.tick(kTickMs);
 }
 

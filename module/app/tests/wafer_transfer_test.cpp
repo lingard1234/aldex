@@ -127,6 +127,18 @@ TEST_F(WaferTransfer, ChamberStartsNothingWhileTheRobotUsesIt) {
   EXPECT_EQ(send("PM1", "RUN"), "NONE");
 }
 
+// The soft half of PLC-IL-09: refused with its reason before the PLC has to block anything.
+TEST_F(WaferTransfer, ChamberGateIsRefusedWhileALoadLockGateIsOpen) {
+  ASSERT_NO_FATAL_FAILURE(finish("MOVE LP1 LLA", TmcEventKind::Moved));
+  ASSERT_NO_FATAL_FAILURE(finish("PUMP LLA", TmcEventKind::Pumped));
+  EXPECT_EQ(send("PM1", "GATE_REQ"), "NONE");
+  ASSERT_EQ(send("TMC", "MOVE LLA PM1"), "NONE");
+  ticks(kTicksPerS);  // the vacuum robot is at the load lock
+  EXPECT_EQ(send("PM1", "GATE_REQ"), "IL09_OTHER_GATE");
+  ASSERT_NO_FATAL_FAILURE(waitFor(TmcEventKind::Moved));
+  EXPECT_EQ(send("PM1", "GATE_REQ"), "NONE");
+}
+
 TEST_F(WaferTransfer, MaintenanceCannotStartWhileAWaferIsOnItsWay) {
   ASSERT_NO_FATAL_FAILURE(finish("MOVE LP1 LLA", TmcEventKind::Moved));
   ASSERT_NO_FATAL_FAILURE(finish("PUMP LLA", TmcEventKind::Pumped));
