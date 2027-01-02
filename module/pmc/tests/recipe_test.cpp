@@ -204,6 +204,35 @@ TEST(PMC01, ProfileErrorNamesTheKey) {
   EXPECT_THROW((void)loadProcessRecipe("no-such-file.yaml", "a"), std::runtime_error);
 }
 
+// The golden belongs to one PM and one recipe (spec 8).
+TEST(PMC01, GoldenIsReadForTheModuleOrLeftUnknown) {
+  const std::filesystem::path file = std::filesystem::path(::testing::TempDir()) /
+                                     ("aldex_golden_" + std::to_string(::getpid()) + ".yaml");
+  const auto load = [&](const std::string& golden) {
+    std::ofstream(file) << "recipes: {a: {tma_ms: 1" << golden << "}}";
+    const auto remove = [&] { std::filesystem::remove(file); };
+    try {
+      const FdcParams fdc = loadFdcParams(file, "a", "PM1");
+      remove();
+      return fdc.goldenTorr;
+    } catch (const std::runtime_error& e) {
+      remove();
+      EXPECT_NE(std::string(e.what()).find("recipes.a.golden_dp_torr"), std::string::npos);
+      throw;
+    }
+  };
+  using Golden = std::array<double, 2>;
+  EXPECT_EQ(load(", golden_dp_torr: {PM1: {ald1: 0.3, ald2: 0.2}}"), (Golden{0.3, 0.2}));
+  EXPECT_EQ(load(", golden_dp_torr: {PM2: {ald1: 0.3, ald2: 0.2}}"), (Golden{}));
+  EXPECT_EQ(load(""), (Golden{}));
+  // Half a golden or a zero would switch the detection of a valve off without a word.
+  for (const char* bad :
+       {"{PM1: {ald1: 0.3}}", "{PM1: {ald1: 0.3, ald2: 0}}", "{PM1: {ald1: 0.3, ald2: .nan}}",
+        "{PM1: {ald1: 0.3, ald2: .inf}}", "{PM1: {ald1: 0.3, ald2: x}}", "{PM1: 0.3}", "0.3"}) {
+    EXPECT_THROW((void)load(std::string(", golden_dp_torr: ") + bad), std::runtime_error) << bad;
+  }
+}
+
 // RecipeExecutor. Times from the PMC spec, section 2.2
 TEST(RecipeExecutor, OneCycleRunsTmaPurgeH2oPurge) {
   const FakePlc plc;

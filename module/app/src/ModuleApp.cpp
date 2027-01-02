@@ -56,6 +56,8 @@ void ModuleApp::writeFaultLabels(std::ostream& out, const plant::TimeSettings& s
   field_.plant().faults().writeLabels(out, settings, field_.nowNs());
 }
 
+void ModuleApp::logNewAlarms(std::ostream& /*out*/) {}
+
 ipc::Bytes ModuleApp::handle(const ipc::Frame& frame) {
   if (frame.type != ipc::MessageType::Command) return {};
   const auto msg = ipc::decodeCommand(frame.payload);

@@ -140,6 +140,11 @@ ProcessRecipe loadProcessRecipe(const std::filesystem::path& file, const std::st
   }
 }
 
+FdcParams loadFdcParams(const std::filesystem::path& /*file*/, const std::string& /*name*/,
+                        const std::string& /*module*/) {
+  return {};
+}
+
 std::string_view toString(RecipeError e) noexcept {
   switch (e) {
     case RecipeError::None: return "NONE";
