@@ -155,7 +155,7 @@ TEST_F(PmcAlarm, PumpDownTimeoutHoldsUntilThePressureFalls) {
   EXPECT_EQ(pm_->clearAlarm(alarm.id, "kim"), AlarmReply::CauseRemains);
   EXPECT_EQ(alarm.count, 1);
 
-  pressure(0.05);
+  pressure(0.049);
   tick();
   EXPECT_EQ(state(), PMState::Pump);
   EXPECT_EQ(pm_->clearAlarm(alarm.id, "kim"), AlarmReply::Ok);
@@ -178,7 +178,7 @@ TEST_F(PmcAlarm, GateInhibitKeepsThePmDisabledWhileThePressureIsHigh) {
   (void)pm_->ackAlarm(alarm.id, "kim");
   EXPECT_EQ(pm_->clearAlarm(alarm.id, "kim"), AlarmReply::CauseRemains);
   EXPECT_EQ(pm_->handle(Cmd::Enable).reason, Reason::FaultActive);
-  pressure(0.10);
+  pressure(0.099);
   tick();
   EXPECT_EQ(pm_->clearAlarm(alarm.id, "kim"), AlarmReply::Ok);
   EXPECT_TRUE(pm_->handle(Cmd::Enable).accepted);

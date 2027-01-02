@@ -1,5 +1,6 @@
 #include "aldex/pmc/PMCController.hpp"
 
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -14,7 +15,7 @@ PMCController::PMCController(std::string module, TagService& tags, const FdcPara
       gateClosed_(module_ + ".Gate.Closed"),
       executor_(module_, tags_),
       fdc_(fdc),
-      alarms_([](const AlarmRecord&) { return true; }) {
+      alarms_([this](const AlarmRecord&) { return causeGone(); }) {
   // Retrying every tick would never help, so refuse to start.
   if (!tags_.fits(heaterSv_, ctx_.heaterSetC)) {
     throw std::invalid_argument(heaterSv_ + " cannot hold the setpoint: check its scale");
@@ -34,27 +35,103 @@ bool PMCController::loadRecipe(const ConvertedRecipe& recipe) {
 CmdResult PMCController::handle(Cmd c) {
   const PMState before = machine_.state();
   const CmdResult result = machine_.onCommand(c, ctx_);
-  // ABORT closes the ALD valves now, not at the next tick.
-  if (machine_.state() != before) executor_.stop();
+  if (machine_.state() != before) {
+    executor_.stop();  // ABORT closes the ALD valves now, not at the next tick
+    onStateChange(before);
+  }
   return result;
 }
 
 void PMCController::tick(int dtMs) {
+  nowMs_ += dtMs;
   ctx_.heaterC = tags_.value(heaterPv_);
   ctx_.chamberTorr = tags_.value(pressure_);
   ctx_.gateOpen = tags_.value(gateClosed_) == 0.0;
   // waferInside stays false until the TMC places wafers (W5), so RUN is rejected with NO_WAFER.
-  // The FDC fields come from FdcMonitor (W4).
   ctx_.cyclesDone = executor_.cyclesDone();
   ctx_.pulsesStopped = executor_.failed();
+  ctx_.leakPresent = leaking();
+  samplePulses();
   const PMState before = machine_.state();
 
-  // The returned alarm goes to AlarmManager (W4).
-  machine_.onTickMs(dtMs, ctx_);
+  const Alarm alarm = machine_.onTickMs(dtMs, ctx_);
+  if (alarm != Alarm::None) raise(alarm, detailOf(alarm));
+  if (machine_.state() != before) onStateChange(before);
   runPulses(before);
 
   // Rewritten every tick, so a lost write is repaired 10 ms later.
   (void)tags_.write(heaterSv_, ctx_.heaterSetC);
+}
+
+void PMCController::samplePulses() {
+  if (executor_.failed()) fdc_.discardPulse();  // cut off by the PLC
+  const FdcWarning w = fdc_.sample({.torr = ctx_.chamberTorr,
+                                    .running = executor_.running(),
+                                    .valves = executor_.valves(),
+                                    .cyclesDone = ctx_.cyclesDone});
+  ctx_.consecutiveMissedPulses = fdc_.consecutiveMissed();
+  if (w.code != Alarm::None) raise(w.code, w.detail);
+}
+
+void PMCController::onStateChange(PMState before) {
+  const PMState state = machine_.state();
+  if (machine_.outputs().runAldCycles) {
+    fdc_.startRun();
+  } else {
+    fdc_.discardPulse();
+  }
+  if (before == PMState::Pump && state == PMState::Done) {
+    // The throttle valve learns no lock position yet (PMC-04).
+    waferFdc_ = fdc_.closeWafer(std::nullopt);
+    for (const FdcWarning& w : {waferFdc_.tvHigh, waferFdc_.tvTrend}) {
+      if (w.code != Alarm::None) raise(w.code, w.detail);
+    }
+  }
+  if (before == PMState::MonWait && state == PMState::Idle) fdc_.resetBaseline();  // approved
+}
+
+void PMCController::raise(Alarm code, const AlarmDetail& detail) {
+  // Spec 4.3: waiting for unload is not a fault of the PM.
+  std::string_view module = module_;
+  if (code == Alarm::UnloadWaitTooLong) module = "SYSTEM";
+  (void)alarms_.raise(code, module, nowMs_, detail);
+}
+
+// What the state machine compared when it raised the alarm.
+AlarmDetail PMCController::detailOf(Alarm code) const {
+  switch (code) {
+    case Alarm::MissingPulse: return fdc_.lastMissed();
+    case Alarm::HeaterDeviation: return {.value = ctx_.heaterC, .limit = params_.heaterAlarmBelowC};
+    case Alarm::PreHeatTimeout:
+      return {.value = ctx_.heaterC - ctx_.heaterSetC, .limit = params_.heatBandC};
+    case Alarm::PumpDownTimeout:
+      return {.value = ctx_.chamberTorr, .limit = params_.basePressureTorr};
+    case Alarm::GateInhibit: return {.value = ctx_.chamberTorr, .limit = ctx_.tmTorr};
+    case Alarm::LeakCheckFail:
+      return {.value = ctx_.rorMTorrPerMin, .limit = params_.rorLimitMTorrPerMin};
+    case Alarm::MonitorWaferFail:
+      return {.value = ctx_.monitorThkDevPct, .limit = params_.monitorThkLimitPct};
+    case Alarm::PulsesStopped: return {.cycle = ctx_.cyclesDone};
+    default: return {};
+  }
+}
+
+// There is no leak sensor. A leak, like a weak pump, shows as a pressure that does not fall while
+// the chamber is pumped.
+bool PMCController::leaking() const noexcept {
+  switch (machine_.state()) {
+    case PMState::Hold:
+    case PMState::LkHold: return ctx_.chamberTorr > params_.basePressureTorr;
+    case PMState::Disabled: return ctx_.chamberTorr > ctx_.tmTorr;
+    default: return false;
+  }
+}
+
+// Spec 4.2: fault, leak, stuck valve, HOLD and LKHOLD are all gone.
+bool PMCController::causeGone() const noexcept {
+  const PMState state = machine_.state();
+  return !ctx_.faultActive && !ctx_.heaterFault && !leaking() && !fdc_.valveSuspect() &&
+         state != PMState::Hold && state != PMState::LkHold;
 }
 
 void PMCController::runPulses(PMState before) {

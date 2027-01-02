@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -175,13 +176,13 @@ TEST(FdcMonitor, BaselineComesFromFirstFiveWafers) {
   // Mean 38, sigma 1.
   EXPECT_FALSE(closeWafers(fdc, std::array{37.0, 39.0, 37.0, 39.0, 38.0}).tvUclPct.has_value());
   const WaferFdc sixth = fdc.closeWafer(38.0);
-  ASSERT_TRUE(sixth.tvUclPct.has_value());
-  EXPECT_NEAR(*sixth.tvUclPct, 38.0 + 3.0 * std::sqrt(0.8), 1e-9);
-  EXPECT_NEAR(*fdc.closeWafer(39.0).tvUclPct, *sixth.tvUclPct, 1e-12);  // later ones do not move it
+  EXPECT_NEAR(sixth.tvUclPct.value_or(0.0), 38.0 + 3.0 * std::sqrt(0.8), 1e-9);
+  EXPECT_EQ(fdc.closeWafer(39.0).tvUclPct, sixth.tvUclPct);  // later ones do not move it
   // All the same: sigma is at least 0.2 %p.
   fdc.resetBaseline();
-  EXPECT_NEAR(*closeWafers(fdc, std::array{38.0, 38.0, 38.0, 38.0, 38.0, 38.0}).tvUclPct, 38.6,
-              1e-9);
+  EXPECT_NEAR(
+      closeWafers(fdc, std::array{38.0, 38.0, 38.0, 38.0, 38.0, 38.0}).tvUclPct.value_or(0.0), 38.6,
+      1e-9);
 }
 TEST(FdcMonitor, LockPositionAboveUclIsAWarning) {
   FdcMonitor fdc = monitor();
@@ -230,14 +231,14 @@ TEST(AlarmManager, AlarmGoesFromActiveToAckedToCleared) {
   EXPECT_EQ(alarms.ack(id + 1, "kim", 4'000), AlarmReply::UnknownAlarm);
 }
 TEST(AlarmManager, ClearIsRefusedWhileTheCauseRemains) {
-  bool causeGone = false;
-  AlarmManager alarms = manager(causeGone);
+  const auto causeGone = std::make_unique<bool>(false);
+  AlarmManager alarms = manager(*causeGone);
   const std::uint32_t id = alarms.raise(Alarm::PumpDownTimeout, "PM1", 0);
   ASSERT_EQ(alarms.ack(id, "kim", 1), AlarmReply::Ok);
   EXPECT_EQ(alarms.clear(id, "kim", 2), AlarmReply::CauseRemains);
   EXPECT_EQ(alarms.records().front().state, AlarmState::Acked);
   EXPECT_EQ(alarms.records().front().clearedAtMs, -1);
-  causeGone = true;
+  *causeGone = true;
   EXPECT_EQ(alarms.clear(id, "kim", 3), AlarmReply::Ok);
 }
 TEST(AlarmManager, WarningsNeedNoAck) {
