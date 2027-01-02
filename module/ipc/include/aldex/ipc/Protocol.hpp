@@ -2,6 +2,7 @@
 // Messages between the Module process and the CTC. Layout: docs/protocols.md.
 // The C# side is ctc/Aldex.Ctc/Module/ModuleProtocol.cs; both test the same bytes.
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -20,6 +21,7 @@ enum class MessageType : std::uint16_t {
   Alarm = 4,
   AlarmsSent = 5,
   AlarmCommand = 6,
+  TransferState = 7,
 };
 
 struct Frame {
@@ -43,6 +45,21 @@ struct StateMsg {
   std::string state;
   double heaterC = 0.0;
   double chamberTorr = 0.0;
+  bool wafer = false;           // in the chamber now
+  std::string result = "NONE";  // of the current or last wafer
+  std::uint32_t cycles = 0;     // of that wafer, set when its ALD ends
+};
+
+// Robots and load locks. Sent right after the StateMsg of the same moment.
+struct TransferStateMsg {
+  struct Unit {
+    std::string state;
+    std::string alarm = "NONE";
+    bool wafer = false;
+  };
+  std::string module;
+  std::array<Unit, 4> units;   // ATM, VTM, LLA, LLB
+  std::uint32_t loadPort = 0;  // bit 0 is slot 1
 };
 
 // One alarm record as it is now. Sent again whenever it changes.
@@ -77,6 +94,7 @@ struct AlarmCommandMsg {
 
 [[nodiscard]] Bytes encode(std::uint32_t seq, const ReplyMsg& msg);
 [[nodiscard]] Bytes encode(std::uint32_t seq, const StateMsg& msg);
+[[nodiscard]] Bytes encode(std::uint32_t seq, const TransferStateMsg& msg);
 [[nodiscard]] Bytes encode(std::uint32_t seq, const AlarmMsg& msg);
 [[nodiscard]] Bytes encode(std::uint32_t seq, const AlarmsSentMsg& msg);
 // Empty if the payload is malformed.

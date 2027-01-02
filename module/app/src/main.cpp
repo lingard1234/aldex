@@ -147,7 +147,9 @@ int run(std::span<const char* const> args) {
       for (const aldex::ipc::Bytes& alarm : app->takeAlarmFrames()) states.send(alarm);
     }
     if (tick % ticksPerState == 0) {
+      // The CTC takes the two as one picture, so the transfer state comes last.
       states.send(aldex::ipc::encode(tick / ticksPerState, app->state()));
+      states.send(aldex::ipc::encode(tick / ticksPerState, app->transferState()));
     }
     next += wait;
     std::this_thread::sleep_until(next);

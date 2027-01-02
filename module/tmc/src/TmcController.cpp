@@ -132,6 +132,7 @@ TmcReply TmcController::switchLock(std::size_t index, bool pump) {
   }
   const LoadLockInputs in = lockInputs(lock);
   const LoadLockResult result = pump ? lock.logic.pump(in) : lock.logic.vent(in);
+  if (result.accepted) lock.alarm = TmcStatus::Unit::kNoAlarm;
   return {.accepted = result.accepted, .reason = toString(result.reason)};
 }
 
@@ -266,7 +267,8 @@ TmcEvent TmcController::tickTransfer(Arm& arm, int dtMs) {
 TmcEvent TmcController::hold(Arm& arm, RobotAlarm alarm) {
   arm.phase = Phase::Hold;
   for (std::size_t a = 0; a < kAxes; ++a) arm.target.at(a) = tags_.value(arm.positionTags.at(a));
-  return {.kind = TmcEventKind::Alarm, .unit = arm.name, .alarm = toString(alarm)};
+  arm.alarm = toString(alarm);
+  return {.kind = TmcEventKind::Alarm, .unit = arm.name, .alarm = arm.alarm};
 }
 
 const TaughtPosition& TmcController::taught(const Arm& arm, Station station) const {
@@ -300,13 +302,35 @@ void TmcController::aim(Arm& arm) noexcept {
 TmcEvent TmcController::tickLock(Lock& lock, int dtMs) {
   const LoadLockEvent event = lock.logic.onTickMs(dtMs, lockInputs(lock));
   if (event.alarm != LoadLockAlarm::None) {
-    return {.kind = TmcEventKind::Alarm, .unit = lock.name, .alarm = toString(event.alarm)};
+    lock.alarm = toString(event.alarm);
+    return {.kind = TmcEventKind::Alarm, .unit = lock.name, .alarm = lock.alarm};
   }
   if (!event.completed) return {};
   return {.kind = lock.logic.state() == LoadLockState::Vacuum ? TmcEventKind::Pumped
                                                               : TmcEventKind::Vented,
           .unit = lock.name,
           .elapsedMs = lock.logic.elapsedMs()};
+}
+
+TmcStatus TmcController::status() const {
+  const auto robot = [this](const Arm& arm) {
+    return TmcStatus::Unit{.state = arm.phase == Phase::Idle   ? "IDLE"
+                                    : arm.phase == Phase::Hold ? "HOLD"
+                                                               : "MOVING",
+                           .alarm = arm.alarm,
+                           .wafer = tags_.value(arm.waferTag) != 0.0};
+  };
+  const auto lock = [this](const Lock& l) {
+    return TmcStatus::Unit{.state = toString(l.logic.state()),
+                           .alarm = l.alarm,
+                           .wafer = tags_.value(l.waferTag) != 0.0};
+  };
+  return {.atm = robot(arms_[kAtm]),
+          .vtm = robot(arms_[kVtm]),
+          .lla = lock(locks_[0]),
+          .llb = lock(locks_[1]),
+          .loadPort = static_cast<std::uint32_t>(tags_.value(kSlotMaps[0])) |
+                      (static_cast<std::uint32_t>(tags_.value(kSlotMaps[1])) << kSlotsPerWord)};
 }
 
 // Rewritten every tick, so a lost write is repaired 10 ms later.

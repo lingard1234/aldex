@@ -189,7 +189,21 @@ ipc::StateMsg ModuleApp::state() const {
   return {.module = s.module,
           .state = std::string(pmc::toString(s.state)),
           .heaterC = s.heaterC,
-          .chamberTorr = s.chamberTorr};
+          .chamberTorr = s.chamberTorr,
+          .wafer = tags_.value("PM1.Wafer.Present") != 0.0,
+          .result = std::string(pmc::toString(s.result)),
+          .cycles = static_cast<std::uint32_t>(s.waferCycles)};
+}
+
+ipc::TransferStateMsg ModuleApp::transferState() const {
+  const tmc::TmcStatus s = tmc_.status();
+  const auto unit = [](const tmc::TmcStatus::Unit& u) {
+    return ipc::TransferStateMsg::Unit{
+        .state = std::string(u.state), .alarm = std::string(u.alarm), .wafer = u.wafer};
+  };
+  return {.module = "TMC",
+          .units = {unit(s.atm), unit(s.vtm), unit(s.lla), unit(s.llb)},
+          .loadPort = s.loadPort};
 }
 
 }  // namespace aldex::app

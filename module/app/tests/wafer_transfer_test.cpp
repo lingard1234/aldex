@@ -115,6 +115,36 @@ TEST_F(WaferTransfer, WaferGoesToTheChamberIsProcessedAndComesBack) {
   EXPECT_EQ(send("TMC", "MOVE LLA LP1"), "STATION_EMPTY");
 }
 
+// What the CTC follows the wafers by.
+TEST_F(WaferTransfer, TransferStateShowsWhereTheWaferIs) {
+  constexpr std::uint32_t kAllSlots = (1U << 25U) - 1U;
+  const auto unit = [this](std::size_t i) { return app_->transferState().units.at(i); };
+  EXPECT_EQ(app_->transferState().loadPort, kAllSlots);
+  EXPECT_EQ(unit(0).state, "IDLE");
+  EXPECT_EQ(unit(2).state, "ATM");
+
+  ASSERT_EQ(send("TMC", "MOVE LP25 LLA"), "NONE");
+  EXPECT_EQ(unit(0).state, "MOVING");  // already in the first state after the reply
+  ASSERT_NO_FATAL_FAILURE(waitFor(TmcEventKind::Moved));
+  EXPECT_EQ(unit(0).state, "IDLE");
+  EXPECT_FALSE(unit(0).wafer);
+  EXPECT_TRUE(unit(2).wafer);
+  EXPECT_FALSE(unit(3).wafer);
+  EXPECT_EQ(app_->transferState().loadPort, kAllSlots >> 1U);
+
+  ASSERT_EQ(send("TMC", "PUMP LLA"), "NONE");
+  EXPECT_EQ(unit(2).state, "PUMPING");
+  ASSERT_NO_FATAL_FAILURE(waitFor(TmcEventKind::Pumped));
+  EXPECT_EQ(unit(2).state, "VACUUM");
+  EXPECT_FALSE(app_->state().wafer);
+  ASSERT_NO_FATAL_FAILURE(finish("MOVE LLA PM1", TmcEventKind::Moved));
+  EXPECT_TRUE(app_->state().wafer);
+
+  ASSERT_EQ(send("PM1", "RUN"), "NONE");
+  ASSERT_EQ(send("PM1", "ABORT"), "NONE");
+  EXPECT_EQ(app_->state().result, "NOT PROCESSED");
+}
+
 // From the command until the gate is shut, whatever the gate sensor says.
 TEST_F(WaferTransfer, ChamberStartsNothingWhileTheRobotUsesIt) {
   ASSERT_NO_FATAL_FAILURE(finish("MOVE LP1 LLA", TmcEventKind::Moved));
@@ -269,6 +299,8 @@ TEST_F(WaferTransfer, StuckRobotRaisesMotionTimeoutAndStaysInHold) {
   ASSERT_NO_FATAL_FAILURE(waitFor(TmcEventKind::Alarm));
   EXPECT_EQ(events_[0].unit, "ATM");
   EXPECT_EQ(events_[0].alarm, "Motion Timeout");
+  EXPECT_EQ(app_->transferState().units.at(0).state, "HOLD");
+  EXPECT_EQ(app_->transferState().units.at(0).alarm, "Motion Timeout");
   ticks(20 * kTicksPerS);  // the fault is over, but there is no automatic retry
   EXPECT_EQ(events_.size(), 1U);
   EXPECT_EQ(send("TMC", "MOVE LP2 LLB"), "ROBOT_HOLD");

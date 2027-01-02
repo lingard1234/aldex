@@ -47,6 +47,21 @@ struct TmcEvent {
   int elapsedMs = 0;         // otherwise
 };
 
+// What the CTC needs to follow the wafers.
+struct TmcStatus {
+  struct Unit {
+    std::string_view state;
+    std::string_view alarm = kNoAlarm;  // why it is in HOLD
+    bool wafer = false;
+    static constexpr std::string_view kNoAlarm = "NONE";
+  };
+  Unit atm;  // robots: IDLE, MOVING, HOLD
+  Unit vtm;
+  Unit lla;  // load locks: LoadLockState
+  Unit llb;
+  std::uint32_t loadPort = 0;  // bit 0 is slot 1
+};
+
 class TmcController {
 public:
   // tags must outlive the controller.
@@ -64,6 +79,8 @@ public:
   using Events = std::array<TmcEvent, 4>;
   // Every 10 ms, after TagService::poll().
   [[nodiscard]] Events tick(int dtMs, bool chamberGateAllowed);
+
+  [[nodiscard]] TmcStatus status() const;
 
 private:
   enum class Phase : std::uint8_t {
@@ -84,6 +101,7 @@ private:
     Station to;
     int elapsedMs = 0;
     int inPositionMs = 0;
+    std::string_view alarm = TmcStatus::Unit::kNoAlarm;
     std::array<double, kAxes> target{};
     std::array<std::string, kAxes> positionTags;
     std::array<std::string, kAxes> targetTags;
@@ -95,6 +113,7 @@ private:
     LoadLock logic;
     bool doorOpen = false;  // commands
     bool gateOpen = false;
+    std::string_view alarm = TmcStatus::Unit::kNoAlarm;
     std::string pressureTag;
     std::string doorClosedTag;
     std::string gateClosedTag;

@@ -76,6 +76,7 @@ public:
   // Answers one frame from the CTC.
   [[nodiscard]] ipc::Bytes handle(const ipc::Frame& frame);
   [[nodiscard]] ipc::StateMsg state() const;
+  [[nodiscard]] ipc::TransferStateMsg transferState() const;
 
 private:
   [[nodiscard]] ipc::ReplyMsg run(const ipc::CommandMsg& msg);

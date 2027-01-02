@@ -70,7 +70,22 @@ Bytes encode(std::uint32_t seq, const StateMsg& msg) {
   putText(payload, msg.state);
   putDouble(payload, msg.heaterC);
   putDouble(payload, msg.chamberTorr);
+  payload.push_back(msg.wafer ? 1 : 0);
+  putText(payload, msg.result);
+  put(payload, msg.cycles);
   return frame(MessageType::State, seq, payload);
+}
+
+Bytes encode(std::uint32_t seq, const TransferStateMsg& msg) {
+  Bytes payload;
+  putText(payload, msg.module);
+  for (const TransferStateMsg::Unit& unit : msg.units) {
+    putText(payload, unit.state);
+    putText(payload, unit.alarm);
+    payload.push_back(unit.wafer ? 1 : 0);
+  }
+  put(payload, msg.loadPort);
+  return frame(MessageType::TransferState, seq, payload);
 }
 
 Bytes encode(std::uint32_t seq, const AlarmMsg& msg) {

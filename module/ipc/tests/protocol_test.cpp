@@ -13,11 +13,17 @@ namespace {
 const Bytes kCommand{0x11, 0,   0,   0,   1, 0,   7,   0,   0,   0,  // length, type, seq
                      3,    'P', 'M', '1', 6, 'E', 'N', 'A', 'B', 'L', 'E'};
 const Bytes kReply{0x10, 0, 0, 0, 2, 0, 7, 0, 0, 0, 0, 8, 'N', 'O', '_', 'W', 'A', 'F', 'E', 'R'};
-const Bytes kState{0x1F, 0,   0,   0,   3,   0, 1,    0,   0, 0, 3,    'P',  'M',  '1',
-                   4,    'I', 'D', 'L', 'E', 0, 0,    0,   0, 0, 0xC0, 0x72, 0x40,  // 300.0
-                   0,    0,   0,   0,   0,   0, 0xE0, 0x3F};                        // 0.5
-const Bytes kAlarm{0x4F, 0,    0,    0,    4,    0,    1,    0,    0,   0,          //
-                   3,    'P',  'M',  '1',  7,    0,    0,    0,                     // source, id
+const Bytes kState{0x2C, 0,   0,   0,   3,   0,   1,    0,    0,   0,  3,    'P',  'M',  '1',
+                   4,    'I', 'D', 'L', 'E', 0,   0,    0,    0,   0,  0xC0, 0x72, 0x40,  // 300.0
+                   0,    0,   0,   0,   0,   0,   0xE0, 0x3F,                             // 0.5
+                   1,    7,   'P', 'A', 'R', 'T', 'I',  'A',  'L', 12, 0,    0,    0};
+const Bytes kTransferState{0x38, 0,   0,   0,   7,   0,   1,   0,   0,    0,    3,    'T',
+                           'M',  'C', 4,   'I', 'D', 'L', 'E', 4,   'N',  'O',  'N',  'E',
+                           0,    4,   'H', 'O', 'L', 'D', 1,   'x', 1,    3,    'A',  'T',
+                           'M',  4,   'N', 'O', 'N', 'E', 0,   6,   'V',  'A',  'C',  'U',
+                           'U',  'M', 4,   'N', 'O', 'N', 'E', 1,   0xFE, 0xFF, 0xFF, 0x01};
+const Bytes kAlarm{0x4F, 0,    0,    0,    4,    0,    1,    0,    0,   0,  //
+                   3,    'P',  'M',  '1',  7,    0,    0,    0,             // source, id
                    3,    'P',  'M',  '1',  8,    'P',  'M',  '-',  'P', 'D', '-', '0', '1',  //
                    5,    'A',  'C',  'K',  'E',  'D',  4,    'l',  'e', 'a', 'k',            //
                    2,    0,    0,    0,                             // count
@@ -70,7 +76,14 @@ TEST(Protocol, AlarmCommandIsReadAndChecked) {
 
 TEST(Protocol, ReplyAndStateMatchTheSharedBytes) {
   EXPECT_EQ(encode(7, ReplyMsg{.accepted = false, .reason = "NO_WAFER"}), kReply);
-  EXPECT_EQ(encode(1, StateMsg{"PM1", "IDLE", 300.0, 0.5}), kState);
+  EXPECT_EQ(encode(1, StateMsg{"PM1", "IDLE", 300.0, 0.5, true, "PARTIAL", 12}), kState);
+  EXPECT_EQ(
+      encode(1,
+             TransferStateMsg{
+                 .module = "TMC",
+                 .units = {{{"IDLE"}, {"HOLD", "x", true}, {"ATM"}, {"VACUUM", "NONE", true}}},
+                 .loadPort = 0x01FFFFFE}),
+      kTransferState);
 }
 
 TEST(Protocol, CommandArrivingByteByByteIsOneFrame) {
