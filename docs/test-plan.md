@@ -25,6 +25,7 @@
 | W2 | 레시피 변환과 실행 (PMC-01) | [`recipe_test.cpp`](../module/pmc/tests/recipe_test.cpp), [`recipe_run_test.cpp`](../module/app/tests/recipe_run_test.cpp) | 31 (구현) |
 | W2~W4 | PC와 PLC 통신 (PIF-01~05) | [`plc_interface_plan_test.cpp`](../module/pmc/tests/plc_interface_plan_test.cpp) | 27 |
 | W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 71 (56 구현) |
+| W3 | PID와 히터 제어 (PLC-05) | [`pid_test.cpp`](../field/plc/tests/pid_test.cpp) | 15 (구현) |
 | W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp), [`pmc_alarm_test.cpp`](../module/pmc/tests/pmc_alarm_test.cpp), [`fdc_run_test.cpp`](../module/app/tests/fdc_run_test.cpp) | 45 (40 구현) |
 | W3~W5 | 장애 반응 시간 (E17) | [`fault_response_plan_test.cpp`](../module/app/tests/fault_response_plan_test.cpp) | 6 (5 구현) |
 | W5 | 로봇, 로드락 (TMC-02, 03) | [`tmc_test.cpp`](../module/tmc/tests/tmc_test.cpp) | 26 (구현) |
@@ -43,7 +44,6 @@
 | W7 | MES (MES-01, 02) | 같은 이벤트를 두 번 받아도 한 번만 저장, 순서가 뒤바뀐 이벤트 정렬, HCACK 거절 처리 |
 | W8 | 리플레이 (BBX-03) | 덤프를 다시 넣으면 같은 알람 (TC-14) |
 | W9 | MC 3E, Modbus TCP (PIF-06, PLC-06) | 프레임 바이트가 규격과 같음, 드라이버를 바꿔도 인수 시험 통과 (PIF-T4), 잘못된 요청에 예외 코드 |
-| W3 (제안) | 히터 PID (PLC-05) | 단순 P 제어를 기준선으로 먼저 측정(E8), 안티와인드업, 자동·수동 전환 때 출력 튐 없음, 센서 단선 때 출력 0 |
 | W10 | 자동 튜닝, 압력 제어 (PMC-03, 04) | 튜닝 중 온도 상한에 가까워지면 중단, 압력 구간별 게인 |
 | W11 | 로봇 모션, 밸브 보정 (TMC-01, PMC-05) | 저크 한계 준수, 추종 오차 1 mm 초과 때 정지, 보정 뒤 펄스 폭 오차 감소 |
 | W12 | 스케줄러 S2, S3 (SCH-03, 04, 06) | Q-time 임박 순서, 로드락 한 개가 고장 나도 계속, 빠른 모드와 전체 모드의 WPH 차이 3% 이내 |
@@ -58,7 +58,7 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 | --- | --- | --- | --- |
 | 1 ms 주기 | 실행 시간 평균과 최대, 지터, 오버런, Deadline Miss | [E16](experiments/E16.md) (측정 도구 있음) | PLC-01, PLT-04 |
 | 밸브 응답, 펄스와 퍼지 시간 | 명령부터 개폐까지, 시간 오차 P50, P95, P99 | E6 | PLT-02, PLC-04, PMC-05 |
-| 온도 정확도 | 오버슈트, 정착 시간, 정상 상태 RMS, On/Off, PID, Cascade 비교 | E8 | PLT-01, PLC-05, PMC-03 |
+| 온도 정확도 | 오버슈트, 정착 시간, 정상 상태 RMS, On/Off, PID, Cascade 비교 | [E8](experiments/E8.md) (Cascade 전) | PLT-01, PLC-05, PMC-03 |
 | 압력, 유량 정확도 | 펄스 중 최대 편차, 정착 시간 | E9, E10 | PLT-02, PLC-05, PMC-04 |
 | 로봇 | 위치 오차, 이동 시간 | E11 | PLT-03, TMC-01 |
 | 장애 반응 | 감지 시간, 안전 상태 도달 시간 | [E17](experiments/E17.md) | 아래 표 |
