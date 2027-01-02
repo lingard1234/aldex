@@ -43,6 +43,7 @@ FdcWarning FdcMonitor::sample(const PulseSample& s) noexcept {
   FdcWarning warning;
   // This sample may already show the next pulse, so it does not count for the last one.
   if (pulse_.source != AldSource::None && (starts || !s.running)) {
+    pulse_.endTorr = starts ? lastTorr_ : s.torr;
     warning = onPulseEnd(pulse_);
     discardPulse();
   }
@@ -61,11 +62,12 @@ FdcWarning FdcMonitor::onPulseEnd(const Pulse& pulse) noexcept {
   if (pulse.source == AldSource::None) return {};
   const std::size_t i = pulse.source == AldSource::Ald1 ? 0 : 1;
   const double delta = std::max(0.0, pulse.peakTorr - pulse.baseTorr);
-  dp_[i].add(delta);
   const double golden = p_.goldenTorr[i];
+  const double least = p_.missingRatio * golden;
+  if (golden > 0.0 && pulse.endTorr - pulse.baseTorr >= least) return {};
+  dp_[i].add(delta);
   if (golden <= 0.0) return {};
 
-  const double least = p_.missingRatio * golden;
   if (delta < least) {
     ++missed_;
     ++consecutive_[i];

@@ -3,6 +3,7 @@
 // fast tick() is called, so tests run without waiting and give the same result every time. In
 // realtime mode plant and PLC follow the clock on their own, and the caller has to pace tick().
 
+#include <cstdint>
 #include <mutex>
 #include <optional>
 #include <ostream>
@@ -33,9 +34,11 @@ public:
   ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks, plant::VirtualPlant plant,
             plant::TimeMode mode = plant::TimeMode::Virtual);
 
-  // Replaces the default recipe. False while a wafer is processed.
-  [[nodiscard]] bool loadRecipe(const pmc::ConvertedRecipe& recipe) {
-    return pm1_.loadRecipe(recipe);
+  // Replaces the default recipe. False while a wafer is processed. fdc turns the pulse detection
+  // on, see PMCController::loadRecipe().
+  [[nodiscard]] bool loadRecipe(const pmc::ConvertedRecipe& recipe,
+                                const pmc::FdcParams& fdc = {}) {
+    return pm1_.loadRecipe(recipe, fdc);
   }
 
   // 10 ms: 10 PLC scans with 10 plant steps each, then one PMC tick. In realtime the field runs by
@@ -49,6 +52,10 @@ public:
   // The faults that happened so far (PLT-06 [3]). In realtime only after stopRealtime().
   void writeFaultLabels(std::ostream& out, const plant::TimeSettings& settings) const;
 
+  // One line for every alarm and warning since the last call: when, where, what was measured
+  // against which limit, and the automatic action of spec 4.3. Call it between ticks, it allocates.
+  void logNewAlarms(std::ostream& out);
+
   // Answers one frame from the CTC.
   [[nodiscard]] ipc::Bytes handle(const ipc::Frame& frame);
   [[nodiscard]] ipc::StateMsg state() const;
@@ -61,6 +68,7 @@ private:
   common::SimDriver driver_;
   pmc::TagService tags_;
   pmc::PMCController pm1_;
+  std::uint32_t loggedAlarmId_ = 0;
   std::optional<plc::RealtimeLoop> realtime_;  // last: its threads end before the rest goes away
 };
 
