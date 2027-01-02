@@ -25,7 +25,8 @@
 | W2 | 레시피 변환과 실행 (PMC-01) | [`recipe_test.cpp`](../module/pmc/tests/recipe_test.cpp), [`recipe_run_test.cpp`](../module/app/tests/recipe_run_test.cpp) | 31 (구현) |
 | W2~W4 | PC와 PLC 통신 (PIF-01~05) | [`plc_interface_plan_test.cpp`](../module/pmc/tests/plc_interface_plan_test.cpp) | 27 |
 | W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 71 (56 구현) |
-| W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp), [`pmc_alarm_test.cpp`](../module/pmc/tests/pmc_alarm_test.cpp), [`fdc_run_test.cpp`](../module/app/tests/fdc_run_test.cpp) | 45 (40 구현) |
+| W3 | PID와 히터 제어 (PLC-05) | [`pid_test.cpp`](../field/plc/tests/pid_test.cpp) | 15 (구현) |
+| W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp), [`pmc_alarm_test.cpp`](../module/pmc/tests/pmc_alarm_test.cpp), [`fdc_run_test.cpp`](../module/app/tests/fdc_run_test.cpp) | 46 (41 구현) |
 | W3~W5 | 장애 반응 시간 (E17) | [`fault_response_plan_test.cpp`](../module/app/tests/fault_response_plan_test.cpp) | 6 (5 구현) |
 | W5 | 로봇, 로드락 (TMC-02, 03) | [`tmc_test.cpp`](../module/tmc/tests/tmc_test.cpp) | 26 (구현) |
 | W5 | 잡, 스케줄러, 알람 집계 (JOB-01, 02, SCH-01, 02, ALM-01, 03, SYS-02) | [`ctc/Aldex.Ctc.Tests/`](../ctc/Aldex.Ctc.Tests) | 51 (47 구현) |
@@ -43,7 +44,6 @@
 | W7 | MES (MES-01, 02) | 같은 이벤트를 두 번 받아도 한 번만 저장, 순서가 뒤바뀐 이벤트 정렬, HCACK 거절 처리 |
 | W8 | 리플레이 (BBX-03) | 덤프를 다시 넣으면 같은 알람 (TC-14) |
 | W9 | MC 3E, Modbus TCP (PIF-06, PLC-06) | 프레임 바이트가 규격과 같음, 드라이버를 바꿔도 인수 시험 통과 (PIF-T4), 잘못된 요청에 예외 코드 |
-| W3 (제안) | 히터 PID (PLC-05) | 단순 P 제어를 기준선으로 먼저 측정(E8), 안티와인드업, 자동·수동 전환 때 출력 튐 없음, 센서 단선 때 출력 0 |
 | W10 | 자동 튜닝, 압력 제어 (PMC-03, 04) | 튜닝 중 온도 상한에 가까워지면 중단, 압력 구간별 게인 |
 | W11 | 로봇 모션, 밸브 보정 (TMC-01, PMC-05) | 저크 한계 준수, 추종 오차 1 mm 초과 때 정지, 보정 뒤 펄스 폭 오차 감소 |
 | W12 | 스케줄러 S2, S3 (SCH-03, 04, 06) | Q-time 임박 순서, 로드락 한 개가 고장 나도 계속, 빠른 모드와 전체 모드의 WPH 차이 3% 이내 |
@@ -58,7 +58,7 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 | --- | --- | --- | --- |
 | 1 ms 주기 | 실행 시간 평균과 최대, 지터, 오버런, Deadline Miss | [E16](experiments/E16.md) (측정 도구 있음) | PLC-01, PLT-04 |
 | 밸브 응답, 펄스와 퍼지 시간 | 명령부터 개폐까지, 시간 오차 P50, P95, P99 | E6 | PLT-02, PLC-04, PMC-05 |
-| 온도 정확도 | 오버슈트, 정착 시간, 정상 상태 RMS, On/Off, PID, Cascade 비교 | E8 | PLT-01, PLC-05, PMC-03 |
+| 온도 정확도 | 오버슈트, 정착 시간, 정상 상태 RMS, On/Off, PID, Cascade 비교 | [E8](experiments/E8.md) (Cascade 전) | PLT-01, PLC-05, PMC-03 |
 | 압력, 유량 정확도 | 펄스 중 최대 편차, 정착 시간 | E9, E10 | PLT-02, PLC-05, PMC-04 |
 | 로봇 | 위치 오차, 이동 시간 | E11 | PLT-03, TMC-01 |
 | 장애 반응 | 감지 시간, 안전 상태 도달 시간 | [E17](experiments/E17.md) | 아래 표 |
@@ -102,7 +102,7 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 - 펄스로 오른 압력이 퍼지가 끝나도 골든의 20% 이상 남아 있으면 그 펄스는 판정하지 않습니다. 정비의 리크 체크가 끝나면 챔버가 거의 비어 있어서, SEASON의 첫 사이클에는 가스가 채워지는 것만으로 압력이 오르기 때문입니다. 그래서 처음부터 고착된 밸브는 SEASON의 2, 3번째 사이클에서 찾습니다.
 - "누설 해소"는 압력으로 판단합니다. HOLD와 LKHOLD에서는 0.05 Torr 이하, DISABLED에서는 이송실 압력 이하가 되면 해소된 것으로 봅니다.
 - 연쇄 알람의 최초 원인(ALM-01의 3)은 울린 순서로 고릅니다. 알람이 울릴 때 같은 모듈에서 아직 해제되지 않은 가장 오래된 알람을 원인으로 봅니다. CTC의 알람은 모든 모듈에서 찾습니다. 순서만 보므로 틀릴 수 있고, E18의 기준선이 바로 이 방법입니다.
-- Module을 다시 켜면 그 전에 켜져 있던 알람은 CTC가 `MODULE-RESTART`로 닫습니다. 그대로 두면 아무도 해제할 수 없어 Job을 시작할 수 없습니다. 고장이 남아 있으면 Module이 새 알람을 냅니다.
+- Module을 다시 켜면 그 전에 켜져 있던 알람은 CTC가 `MODULE-RESTART`로 닫습니다. 그대로 두면 아무도 해제할 수 없어 Job을 시작할 수 없습니다. 고장이 남아 있으면 Module이 그 고장을 다시 검사할 때 새 알람을 냅니다. 밸브 고장처럼 펄스를 내야 알 수 있는 고장은 그때까지 알람이 없어 Job을 막지 못합니다.
 - 알람 등급은 PMC의 것을 그대로 쓰고, Fault는 정의 파일에 없는 코드에만 씁니다. 복구 가이드 문구는 명세서의 CLEAR 조건을 풀어 쓴 것입니다.
 - 얼라이너(TMC-04)가 없어서, 스케줄러가 얼라이너에 놓은 웨이퍼는 실제로는 제 슬롯에 그대로 있습니다. 로봇은 슬롯에서 로드락으로 바로 옮깁니다.
 - FOUP 교체와 호스트가 없어서, `START`를 누르면 새 캐리어가 놓였고 호스트가 슬롯 맵을 확인한 것으로 봅니다.

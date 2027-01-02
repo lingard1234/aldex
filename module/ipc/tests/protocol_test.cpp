@@ -22,8 +22,9 @@ const Bytes kTransferState{0x38, 0,   0,   0,   7,   0,   1,   0,   0,    0,    
                            0,    4,   'H', 'O', 'L', 'D', 1,   'x', 1,    3,    'A',  'T',
                            'M',  4,   'N', 'O', 'N', 'E', 0,   6,   'V',  'A',  'C',  'U',
                            'U',  'M', 4,   'N', 'O', 'N', 'E', 1,   0xFE, 0xFF, 0xFF, 0x01};
-const Bytes kAlarm{0x4F, 0,    0,    0,    4,    0,    1,    0,    0,   0,  //
-                   3,    'P',  'M',  '1',  7,    0,    0,    0,             // source, id
+const Bytes kAlarm{0x57, 0,    0,    0,    4,    0,    1,    0,    0,   0,            //
+                   3,    'P',  'M',  '1',  9,    0,    0,    0,    0,   0,   0,   0,  // source, run
+                   7,    0,    0,    0,                                               // id
                    3,    'P',  'M',  '1',  8,    'P',  'M',  '-',  'P', 'D', '-', '0', '1',  //
                    5,    'A',  'C',  'K',  'E',  'D',  4,    'l',  'e', 'a', 'k',            //
                    2,    0,    0,    0,                             // count
@@ -39,6 +40,7 @@ const Bytes kAlarmCommand{0x16, 0, 0,   0,   6,   0, 8, 0, 0, 0, 3,   'P', 'M',
 
 TEST(Protocol, AlarmsMatchTheSharedBytes) {
   EXPECT_EQ(encode(1, AlarmMsg{.source = "PM1",
+                               .run = 9,
                                .id = 7,
                                .module = "PM1",
                                .code = "PM-PD-01",

@@ -35,8 +35,9 @@ public:
   // Throws std::invalid_argument if the map lacks a needed tag or cannot hold the setpoint. map
   // must outlive the app. A bad interlock table does not stop the start: see SoftPlc.
   // Realtime starts the plant and PLC threads here, so the plant brings its faults along.
+  // run goes out with every alarm: a number that no other Module process has used.
   ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks, plant::VirtualPlant plant,
-            plant::TimeMode mode = plant::TimeMode::Virtual);
+            plant::TimeMode mode = plant::TimeMode::Virtual, std::int64_t run = 0);
 
   // Replaces the default recipe. False while a wafer is processed. fdc turns the pulse detection
   // on, see PMCController::loadRecipe().
@@ -80,8 +81,8 @@ public:
 
 private:
   [[nodiscard]] ipc::ReplyMsg run(const ipc::CommandMsg& msg);
-  [[nodiscard]] ipc::ReplyMsg runChamber(std::string_view command);
   [[nodiscard]] ipc::ReplyMsg run(const ipc::AlarmCommandMsg& msg);
+  [[nodiscard]] ipc::ReplyMsg runChamber(std::string_view command);
 
   std::mutex plcLock_;  // never contended in virtual mode
   plc::VirtualField field_;
@@ -90,6 +91,7 @@ private:
   pmc::PMCController pm1_;
   tmc::TmcController tmc_;
   tmc::TmcController::Events transferEvents_;
+  std::int64_t run_;
   std::uint32_t loggedAlarmId_ = 0;
   std::uint64_t sentAlarms_ = 0;  // revision of the last record the CTC got
   std::uint32_t alarmSeq_ = 0;

@@ -93,10 +93,12 @@ int run(std::span<const char* const> args) {
   params.transfer = aldex::plant::loadTransferParams(config.robotParams);
   aldex::plant::FaultInjector faults =
       aldex::plant::makeFaults(options.faults, seed, params.heater.deadTimeMs);
+  // The wall clock only names this process for the CTC, no logic uses it.
+  const std::int64_t processRun = std::chrono::system_clock::now().time_since_epoch().count();
   // On the heap: too big for the stack.
   const auto app = std::make_unique<aldex::app::ModuleApp>(
       io.map, std::move(interlocks), aldex::plant::VirtualPlant(params, seed, std::move(faults)),
-      config.time.settings.mode);
+      config.time.settings.mode, processRun);
   const aldex::pmc::FdcParams fdc =
       aldex::pmc::loadFdcParams(config.timingProfile, config.recipe, "PM1");
   if (fdc.goldenTorr[0] == 0.0) {

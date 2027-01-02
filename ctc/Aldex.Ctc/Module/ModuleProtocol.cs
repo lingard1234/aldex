@@ -29,10 +29,11 @@ public sealed record EquipmentStatus(ModuleState Pm1, TransferState Transfer);
 
 /// <summary>
 /// One alarm record as the module has it now. Source is the module that owns it, Module whose alarm it is:
-/// the source or SYSTEM. Times are simulation time.
+/// the source or SYSTEM. Run tells one Module process from the next, whose ids start at 1 again. Times are
+/// simulation time.
 /// </summary>
 public sealed record ModuleAlarm(
-    string Source, uint Id, string Module, string Code, AlarmState State, string Text, uint Count,
+    string Source, long Run, uint Id, string Module, string Code, AlarmState State, string Text, uint Count,
     long RaisedAtMs, long LastAtMs, long? AckedAtMs = null, long? ClearedAtMs = null, string? AckedBy = null, string? ClearedBy = null);
 
 /// <summary>
@@ -128,6 +129,7 @@ public static class ModuleProtocol
     public static ModuleAlarm DecodeAlarm(ReadOnlySpan<byte> payload)
     {
         var source = TakeText(ref payload);
+        var run = BinaryPrimitives.ReadInt64LittleEndian(Take(ref payload, 8));
         var id = BinaryPrimitives.ReadUInt32LittleEndian(Take(ref payload, 4));
         var module = TakeText(ref payload);
         var code = TakeText(ref payload);
@@ -149,7 +151,7 @@ public static class ModuleProtocol
         var clearedBy = TakeText(ref payload);
         if (!payload.IsEmpty) throw new InvalidDataException("alarm payload size");
         return new ModuleAlarm(
-            source, id, module, code, state, text, count, raisedAtMs, lastAtMs,
+            source, run, id, module, code, state, text, count, raisedAtMs, lastAtMs,
             ackedAtMs < 0 ? null : ackedAtMs,
             clearedAtMs < 0 ? null : clearedAtMs,
             ackedBy.Length == 0 ? null : ackedBy,

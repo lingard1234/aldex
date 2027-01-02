@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <limits>
 #include <utility>
 
 namespace aldex::pmc {
@@ -79,9 +80,13 @@ std::uint32_t AlarmManager::raise(Alarm code, std::string_view module, std::int6
     return r.id;
   }
   if (records_.size() == kMaxRecords) {
-    const auto oldest = std::ranges::find_if_not(records_, isActive);
+    // The one that changed longest ago: a record that was cleared just now may not have been read
+    // by the CTC yet, which would show it as active for ever.
+    const auto oldest = std::ranges::min_element(records_, {}, [](const AlarmRecord& r) {
+      return isActive(r) ? std::numeric_limits<std::uint64_t>::max() : r.revision;
+    });
     // One active record per code and module at most, so there is always another.
-    if (oldest != records_.end()) records_.erase(oldest);
+    if (!isActive(*oldest)) records_.erase(oldest);
   }
   const Severity severity = severityOf(code);
   records_.push_back(
