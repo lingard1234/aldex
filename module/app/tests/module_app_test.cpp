@@ -170,3 +170,21 @@ TEST_F(ModuleAppTest, VirtualModeHasNoTimingReport) {
   ticks(1);
   EXPECT_FALSE(app_->stopRealtime().has_value());
 }
+
+// The log names the cause: what was measured, the limit it broke and what the module did.
+TEST_F(ModuleAppTest, EveryAlarmIsLoggedOnceWithItsCause) {
+  plant::FaultInjector faults;
+  ASSERT_EQ(faults.inject({.kind = plant::FaultKind::PumpStop, .startNs = 1'000'000'000}, 0),
+            plant::FaultError::None);
+  start(plc::loadInterlocks(ALDEX_INTERLOCKS_YAML), plant::TimeMode::Virtual, faults);
+  std::ostringstream log;
+  for (int i = 0; i < 3'000; ++i) {  // 30 s: PM-GI-01 comes 15 s after the pressure is too high
+    ticks(1);
+    app_->logNewAlarms(log);
+  }
+  const std::string text = log.str();
+  EXPECT_EQ(text.find('\n'), text.size() - 1) << text;  // one line
+  for (const char* part : {"ALARM t=16.", "PM1 PM-GI-01", "Torr", "action: DISABLE"}) {
+    EXPECT_NE(text.find(part), std::string::npos) << part << " is not in " << text;
+  }
+}

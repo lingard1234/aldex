@@ -103,17 +103,9 @@ void PMCController::samplePulses() {
                                     .running = executor_.running(),
                                     .valves = executor_.valves(),
                                     .cyclesDone = ctx_.cyclesDone});
-  const int missedBefore = ctx_.consecutiveMissedPulses;
   ctx_.consecutiveMissedPulses = fdc_.consecutiveMissed();
   if (!fdc_.valveSuspect()) ctx_.valveBroken = false;
   if (w.code != Alarm::None) raise(w.code, w.detail);
-
-  // In ALD the state machine raises MP-01 and aborts. Spec 2.1 lets SEASON and MONITOR go on.
-  if (machine_.state() != PMState::Ald && missedBefore < params_.missingPulseLimit &&
-      ctx_.consecutiveMissedPulses >= params_.missingPulseLimit) {
-    ctx_.valveBroken = true;
-    raise(Alarm::MissingPulse, fdc_.lastMissed());
-  }
 }
 
 void PMCController::onStateChange(PMState before) {
