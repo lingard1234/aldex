@@ -76,6 +76,8 @@ build/module/app/aldex_module --fault '{kind: SENSOR_OPEN, module: PM1, start_ms
 - `--scenario`는 파일로, `--fault`는 같은 모양의 한 줄로 넣는다. 함께 쓸 수 있고 `--fault`는 여러 번 쓸 수 있다. 파일의 키는 [`fault-scenario.example.yaml`](../config/fault-scenario.example.yaml)에 설명이 있다.
 - `start_ms`를 빼면 시작하자마자, `duration_ms`를 빼면 실행이 끝날 때까지 고장 난다. 모르는 키나 잘못된 값이 있으면 이유를 적고 시작하지 않는다.
 - 고장을 넣을 때는 `--labels`가 꼭 있어야 한다. Ctrl+C나 `kill`로 끝낼 때 정답 라벨을 이 파일에 쓴다. 강제 종료(`kill -9`)하면 남지 않는다.
+- 센서 단선은 온도 값을 멈추게 한다. 히터 단선이나 센서 오프셋이 센서 단선 동안에만 일어나면 신호에 나타나지 않으므로 거절한다. 랜덤 고장은 그런 조합을 피해 뽑는다.
+- 라벨 파일이 설정이나 시나리오 파일과 같은 파일이면 시작하지 않는다.
 - `random`을 쓰면 `window_ms` 안의 아무 때나 시작하는 고장을 0~3개 더한다. 설정의 `seed`가 같으면 같은 고장이다. 고장은 실행이 끝날 때까지 가고, 센서 오프셋은 ±0.1~10 ℃에서 고른다. 지속 시간과 크기는 명세서에 없어 정한 것이다.
 - 지금 Module의 임시 플랜트에서 신호가 바뀌는 것은 PM1의 `HEATER_OPEN`, `SENSOR_OPEN`, `SENSOR_OFFSET`과 ALD1, ALD2의 밸브 고착뿐이다. 나머지는 넣어도 아무 일이 없어 정답 라벨이 틀리게 되므로 거절한다. 모델을 연결할 때 `VirtualPlant::kVisibleFaults`에 더한다.
 

@@ -2,7 +2,6 @@
 // The bounds come from the spec. docs/test-plan.md lists the source of each one.
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <cstdint>
 #include <fstream>
 
@@ -23,8 +22,6 @@ TEST(E17, TemperatureSpikeTurnsTheHeaterOffWithinOneScan) {
   const plant::FaultRequest spike{.kind = plant::FaultKind::SensorOffset, .strength = 200.0};
   const plant::FaultRequest broken{.kind = plant::FaultKind::SensorOpen};
   for (plant::FaultRequest request : {spike, broken}) {
-    std::int64_t slowestNs = 0;
-    std::int64_t fastestNs = 2 * kScanNs;
     // At every plant step between two scans.
     for (std::int64_t offsetNs = 0; offsetNs < kScanNs; offsetNs += 100'000) {
       const std::int64_t faultNs = 50 * kScanNs + offsetNs;
@@ -36,11 +33,9 @@ TEST(E17, TemperatureSpikeTurnsTheHeaterOffWithinOneScan) {
       while (field.nowNs() <= faultNs - kScanNs) field.scan();
       ASSERT_TRUE(field.plc().outputs().heaterOn);
       while (field.plc().outputs().heaterOn && field.nowNs() < 2 * faultNs) field.scan();
-      slowestNs = std::max(slowestNs, field.nowNs() - faultNs);
-      fastestNs = std::min(fastestNs, field.nowNs() - faultNs);
+      // Off in the very next scan: 1 ms right after a scan, 0.1 ms right before one.
+      EXPECT_EQ(field.nowNs() - faultNs, kScanNs - offsetNs) << toString(request.kind);
     }
-    EXPECT_EQ(slowestNs, kScanNs) << toString(request.kind);
-    EXPECT_EQ(fastestNs, 100'000) << toString(request.kind);
   }
 }
 TEST(E17, StuckAldValveAbortsAtTheSecondMissedPulse) {
