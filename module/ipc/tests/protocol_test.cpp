@@ -14,10 +14,11 @@ const Bytes kCommand{0x11, 0,   0,   0,   1, 0,   7,   0,   0,   0,  // length, 
                      3,    'P', 'M', '1', 6, 'E', 'N', 'A', 'B', 'L', 'E'};
 const Bytes kReply{0x10, 0, 0, 0, 2, 0, 7, 0, 0, 0, 0, 8, 'N', 'O', '_', 'W', 'A', 'F', 'E', 'R'};
 const Bytes kState{0x1F, 0,   0,   0,   3,   0, 1,    0,   0, 0, 3,    'P',  'M',  '1',
-                   4,    'I', 'D', 'L', 'E', 0, 0,    0,   0, 0, 0xC0, 0x72, 0x40,  // 300.0
-                   0,    0,   0,   0,   0,   0, 0xE0, 0x3F};                        // 0.5
-const Bytes kAlarm{0x4F, 0,    0,    0,    4,    0,    1,    0,    0,   0,          //
-                   3,    'P',  'M',  '1',  7,    0,    0,    0,                     // source, id
+                   4,    'I', 'D', 'L', 'E', 0, 0,    0,   0, 0, 0xC0, 0x72, 0x40,    // 300.0
+                   0,    0,   0,   0,   0,   0, 0xE0, 0x3F};                          // 0.5
+const Bytes kAlarm{0x57, 0,    0,    0,    4,    0,    1,    0,    0,   0,            //
+                   3,    'P',  'M',  '1',  9,    0,    0,    0,    0,   0,   0,   0,  // source, run
+                   7,    0,    0,    0,                                               // id
                    3,    'P',  'M',  '1',  8,    'P',  'M',  '-',  'P', 'D', '-', '0', '1',  //
                    5,    'A',  'C',  'K',  'E',  'D',  4,    'l',  'e', 'a', 'k',            //
                    2,    0,    0,    0,                             // count
@@ -33,6 +34,7 @@ const Bytes kAlarmCommand{0x16, 0, 0,   0,   6,   0, 8, 0, 0, 0, 3,   'P', 'M',
 
 TEST(Protocol, AlarmsMatchTheSharedBytes) {
   EXPECT_EQ(encode(1, AlarmMsg{.source = "PM1",
+                               .run = 9,
                                .id = 7,
                                .module = "PM1",
                                .code = "PM-PD-01",

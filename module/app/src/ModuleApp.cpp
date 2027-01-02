@@ -47,12 +47,13 @@ tmc::Teaching teach(const plant::TransferParams& params) {
 }  // namespace
 
 ModuleApp::ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks,
-                     plant::VirtualPlant plant, plant::TimeMode mode)
+                     plant::VirtualPlant plant, plant::TimeMode mode, std::int64_t run)
     : field_(map, std::move(interlocks), std::move(plant)),
       driver_(field_.plc().memory(), &plcLock_),
       tags_(map, driver_),
       pm1_("PM1", tags_),
-      tmc_(tags_, teach(field_.plant().transfer().params())) {
+      tmc_(tags_, teach(field_.plant().transfer().params())),
+      run_(run) {
   (void)driver_.connect();  // SimDriver in the same process is always reachable
   if (mode == plant::TimeMode::Realtime) {
     realtime_.emplace(field_.plc(), field_.plant(), plcLock_);
@@ -162,6 +163,7 @@ std::vector<ipc::Bytes> ModuleApp::takeAlarmFrames() {
     for (const pmc::AlarmRecord* r : changed) {
       frames.push_back(
           ipc::encode(++alarmSeq_, ipc::AlarmMsg{.source = "PM1",
+                                                 .run = run_,
                                                  .id = r->id,
                                                  .module = r->module,
                                                  .code = std::string(pmc::toString(r->code)),

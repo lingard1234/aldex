@@ -54,7 +54,7 @@ enum class AlarmReply : std::uint8_t { Ok, UnknownAlarm, NotActive, NotAcked, Ca
 
 class AlarmManager {
 public:
-  // History kept here. Beyond it the oldest record that is not active goes.
+  // History kept here. Beyond it the record that changed longest ago goes, never an active one.
   static constexpr std::size_t kMaxRecords = 1024;
 
   // Whether the cause of an alarm is gone, so that it may be cleared.

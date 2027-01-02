@@ -80,17 +80,14 @@ public sealed class AlarmBook(AlarmDefinitions definitions, Func<TimeSpan> now)
     {
         lock (_gate)
         {
+            // Before anything else, so that no alarm of the old process is taken for a cause of this one.
+            foreach (var old in _slots.Where(s => s.Live && s.Source == alarm.Source && s.Run != alarm.Run)) Drop(old);
             var slot = _slots.Find(s => s.Live && s.Source == alarm.Source && s.SourceId == alarm.Id);
-            if (slot is not null && !IsSameRecord(slot.Entry, alarm))
-            {
-                Drop(slot);
-                slot = null;
-            }
             var definition = definitions[alarm.Code];
             var entry = new AlarmEntry(slot?.Entry.Id ?? ++_lastId, alarm.Code, definition, alarm.Module, alarm.State,
                 alarm.Text, alarm.Count, alarm.RaisedAtMs, alarm.LastAtMs, alarm.AckedAtMs, alarm.ClearedAtMs,
                 alarm.AckedBy, alarm.ClearedBy, slot?.Entry.RootId);
-            if (slot is null) Add(alarm.Source, alarm.Id, entry);
+            if (slot is null) Add(alarm.Source, alarm.Id, entry, alarm.Run);
             else if (slot.Entry != entry) Change(slot, entry);
             if (slot is not null) slot.Seen = true;
             else FindRoots(alarm.Source, alarm.Id);
@@ -154,10 +151,6 @@ public sealed class AlarmBook(AlarmDefinitions definitions, Func<TimeSpan> now)
         }
     }
 
-    // A restarted module counts its numbers from 1 again. A record only ever moves forward.
-    private static bool IsSameRecord(AlarmEntry old, ModuleAlarm alarm) =>
-        old.Code == alarm.Code && old.RaisedAtMs == alarm.RaisedAtMs && old.State <= alarm.State && old.Count <= alarm.Count;
-
     // ALM-01 [3]: what was already active in the module when this alarm came is taken for its cause. The
     // module's numbers give the order, because after a new connection the records come in another one.
     private void FindRoots(string source, uint fromId)
@@ -178,10 +171,10 @@ public sealed class AlarmBook(AlarmDefinitions definitions, Func<TimeSpan> now)
         if (slot.Entry.IsActive) Change(slot, slot.Entry with { State = AlarmState.Cleared, ClearedBy = ClosedByRestart });
     }
 
-    private void Add(string? source, uint sourceId, AlarmEntry entry)
+    private void Add(string? source, uint sourceId, AlarmEntry entry, long run = 0)
     {
         if (_slots.Count >= MaxHistory && _slots.FindIndex(s => !s.Entry.IsActive) is >= 0 and var oldest) _slots.RemoveAt(oldest);
-        _slots.Add(new Slot { Source = source, SourceId = sourceId, Entry = entry, Revision = ++_revision });
+        _slots.Add(new Slot { Source = source, Run = run, SourceId = sourceId, Entry = entry, Revision = ++_revision });
     }
 
     private void Change(Slot slot, AlarmEntry entry)
@@ -196,6 +189,7 @@ public sealed class AlarmBook(AlarmDefinitions definitions, Func<TimeSpan> now)
     {
         /// <summary>The module that owns the record, null for the CTC.</summary>
         public required string? Source { get; init; }
+        public required long Run { get; init; }
         public required uint SourceId { get; init; }
         public required AlarmEntry Entry { get; set; }
         public required long Revision { get; set; }

@@ -25,8 +25,9 @@ public class AlarmTests
     internal static AlarmBook NewBook(Func<TimeSpan>? now = null) =>
         new(AlarmDefinitions.Load(Path.Combine(AppContext.BaseDirectory, "alarms.yaml")), now ?? (() => TimeSpan.Zero));
 
-    private static ModuleAlarm FromPm(uint id, string code, long raisedAtMs, AlarmState state = AlarmState.Active, long? clearedAtMs = null) =>
-        new("PM1", id, "PM1", code, state, "text", 1, raisedAtMs, raisedAtMs, ClearedAtMs: clearedAtMs);
+    private static ModuleAlarm FromPm(
+        uint id, string code, long raisedAtMs, AlarmState state = AlarmState.Active, long? clearedAtMs = null, long run = 1) =>
+        new("PM1", run, id, "PM1", code, state, "text", 1, raisedAtMs, raisedAtMs, ClearedAtMs: clearedAtMs);
 
     private IReadOnlyList<AlarmEntry> All => [.. _book.ChangedSince(0).Entries.OrderBy(e => e.Id)];
 
@@ -86,6 +87,11 @@ public class AlarmTests
     [InlineData("A: {name: n, grade: alarm, actions: []}")]
     [InlineData("A: {name: n, grade: bad, actions: [], guide: g}")]
     [InlineData("A: {name: n, grade: alarm, actions: [fly], guide: g}")]
+    [InlineData("A: {name: n, grade: alarm, actions: null, guide: g}")]
+    [InlineData("A: {name: null, grade: alarm, actions: [], guide: g}")]
+    [InlineData("A: {name: n, grade: alarm, actions: [], guide: }")]
+    [InlineData("A: null")]
+    [InlineData("A: {name: n, grade: alarm, actions: [], guide: g}\nA: {name: n, grade: info, actions: [], guide: g}")]
     public void Definitions_IncompleteFileStopsTheStart(string yaml) =>
         Assert.ThrowsAny<YamlException>(() => AlarmDefinitions.Parse(yaml));
 
@@ -170,7 +176,7 @@ public class AlarmTests
         _book.Apply(FromPm(2, "PM-GI-01", 9_000));
         _book.BeginSync();
         Assert.True(_book.AnyActive);
-        _book.Apply(FromPm(1, "PM-LK-01", 500)); // number 1 is another alarm now
+        _book.Apply(FromPm(3, "PM-LK-01", 9_500, run: 2));
         _book.EndSync("PM1");
         Assert.Equal(("MODULE-RESTART", AlarmState.Cleared), (Get("PM-PD-01").ClearedBy, Get("PM-PD-01").State));
         Assert.Equal(("MODULE-RESTART", AlarmState.Cleared), (Get("PM-GI-01").ClearedBy, Get("PM-GI-01").State));
@@ -181,13 +187,14 @@ public class AlarmTests
 
     // The same fault in a second run of the simulation gives the same number, code and time.
     [Fact]
-    public void Sync_ClearedAlarmThatIsActiveAgainIsANewOne()
+    public void Sync_SameAlarmOfARestartedModuleIsANewOne()
     {
-        _book.Apply(FromPm(1, "PM-PD-01", 0, AlarmState.Cleared, 5_000));
-        _book.BeginSync();
         _book.Apply(FromPm(1, "PM-PD-01", 0));
+        _book.BeginSync();
+        _book.Apply(FromPm(1, "PM-PD-01", 0, run: 2));
         _book.EndSync("PM1");
         Assert.Equal([AlarmState.Cleared, AlarmState.Active], All.Select(e => e.State));
+        Assert.Equal("MODULE-RESTART", All[0].ClearedBy);
     }
 
     // PMC spec 4.2 and TC-09, with an alarm of a module and with one of the scheduler.

@@ -18,7 +18,7 @@ public class ModuleProtocolTests
         0, 0, 0, 0, 0, 0xC0, 0x72, 0x40, 0, 0, 0, 0, 0, 0, 0xE0, 0x3F);
 
     public static readonly byte[] Alarm = Bytes(
-        0x4F, 0, 0, 0, 4, 0, 1, 0, 0, 0, 3, "PM1", 7, 0, 0, 0, 3, "PM1", 8, "PM-PD-01", 5, "ACKED", 4, "leak", 2, 0, 0, 0,
+        0x57, 0, 0, 0, 4, 0, 1, 0, 0, 0, 3, "PM1", 9, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 3, "PM1", 8, "PM-PD-01", 5, "ACKED", 4, "leak", 2, 0, 0, 0,
         0x10, 0x27, 0, 0, 0, 0, 0, 0, 0x20, 0x4E, 0, 0, 0, 0, 0, 0, 0x30, 0x75, 0, 0, 0, 0, 0, 0,
         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 3, "kim", 0);
     public static readonly byte[] AlarmsSent = Bytes(0x0A, 0, 0, 0, 5, 0, 2, 0, 0, 0, 3, "PM1");
@@ -35,7 +35,7 @@ public class ModuleProtocolTests
         var alarm = await ModuleProtocol.ReadFrameAsync(stream, default);
         Assert.Equal(MessageType.Alarm, alarm.Type);
         Assert.Equal(
-            new ModuleAlarm("PM1", 7, "PM1", "PM-PD-01", AlarmState.Acked, "leak", 2, 10_000, 20_000, 30_000, AckedBy: "kim"),
+            new ModuleAlarm("PM1", 9, 7, "PM1", "PM-PD-01", AlarmState.Acked, "leak", 2, 10_000, 20_000, 30_000, AckedBy: "kim"),
             ModuleProtocol.DecodeAlarm(alarm.Payload));
         for (var size = 0; size < alarm.Payload.Length; size++)
         {

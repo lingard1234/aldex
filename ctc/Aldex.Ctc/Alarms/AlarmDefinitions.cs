@@ -38,15 +38,22 @@ public sealed class AlarmDefinitions
 
     public static AlarmDefinitions Load(string file) => Parse(File.ReadAllText(file));
 
-    /// <summary>Throws YamlException for a definition that is incomplete, and for a file without any.</summary>
+    /// <summary>Throws YamlException for a definition that is incomplete or there twice, and for a file without any.</summary>
     public static AlarmDefinitions Parse(string yaml)
     {
         var byCode = new DeserializerBuilder()
             .WithNamingConvention(UnderscoredNamingConvention.Instance)
             .WithEnforceRequiredMembers()
+            .WithDuplicateKeyChecking()
             .Build()
             .Deserialize<Dictionary<string, AlarmDefinition>?>(yaml);
         if (byCode is not { Count: > 0 }) throw new YamlException("no alarm definitions");
+        // A key without a value passes as present.
+        foreach (var (code, definition) in byCode)
+        {
+            if (definition is not { Name: not null, Actions: not null, Guide: not null })
+                throw new YamlException($"alarm {code} is incomplete");
+        }
         return new AlarmDefinitions(byCode);
     }
 }

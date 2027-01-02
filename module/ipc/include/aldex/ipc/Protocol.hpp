@@ -47,7 +47,8 @@ struct StateMsg {
 
 // One alarm record as it is now. Sent again whenever it changes.
 struct AlarmMsg {
-  std::string source;  // the process module that owns the record and answers ACK and CLEAR
+  std::string source;    // the process module that owns the record and answers ACK and CLEAR
+  std::int64_t run = 0;  // tells one Module process from the next, whose ids start at 1 again
   std::uint32_t id = 0;
   std::string module;  // whose alarm it is: the source or "SYSTEM"
   std::string code;

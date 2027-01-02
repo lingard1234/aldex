@@ -76,6 +76,7 @@ Bytes encode(std::uint32_t seq, const StateMsg& msg) {
 Bytes encode(std::uint32_t seq, const AlarmMsg& msg) {
   Bytes payload;
   putText(payload, msg.source);
+  put(payload, static_cast<std::uint64_t>(msg.run));
   put(payload, msg.id);
   for (const std::string_view text : {std::string_view(msg.module), std::string_view(msg.code),
                                       std::string_view(msg.state), std::string_view(msg.text)}) {

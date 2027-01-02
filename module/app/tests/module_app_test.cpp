@@ -261,10 +261,14 @@ TEST_F(ModuleAppTest, AlarmIsSentWhenItChangesAndAgainToANewConnection) {
 TEST_F(ModuleAppTest, AlarmCommandIsRefusedWithAReason) {
   ticks(1);
   EXPECT_EQ(sendAlarm("PM1", "ACK", 1), reply(false, "UNKNOWN_ALARM"));
+  EXPECT_EQ(app_->state().state, "IDLE");
   EXPECT_EQ(sendAlarm("PM1", "HIDE", 1), reply(false, "UNKNOWN_COMMAND"));
+  EXPECT_EQ(app_->state().state, "IDLE");
   EXPECT_EQ(sendAlarm("PM9", "ACK", 1), reply(false, "UNKNOWN_MODULE"));
+  EXPECT_EQ(app_->state().state, "IDLE");
   EXPECT_EQ(app_->handle({.type = ipc::MessageType::AlarmCommand, .seq = 5, .payload = {9}}),
             reply(false, "BAD_MESSAGE"));
+  EXPECT_EQ(app_->state().state, "IDLE");
 }
 
 // The CTC shows the grade of config/alarms.yaml. It must be the severity the PMC acts on, and an
