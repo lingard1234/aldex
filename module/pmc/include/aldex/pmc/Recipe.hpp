@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "aldex/common/StepTable.hpp"
+#include "aldex/pmc/FdcMonitor.hpp"
 #include "aldex/pmc/PMStateMachine.hpp"
 
 namespace aldex::pmc {
@@ -68,6 +69,11 @@ struct RecipeResult {
 // number throw std::runtime_error naming it.
 [[nodiscard]] ProcessRecipe loadProcessRecipe(const std::filesystem::path& file,
                                               const std::string& name);
+
+// The golden dP this PM has with the recipe of that name, from golden_dp_torr of the same entry.
+// Without one no pulse is judged. A golden that is there but unusable throws like above.
+[[nodiscard]] FdcParams loadFdcParams(const std::filesystem::path& file, const std::string& name,
+                                      const std::string& module);
 
 std::string_view toString(RecipeError e) noexcept;
 

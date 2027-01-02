@@ -97,7 +97,13 @@ int run(std::span<const char* const> args) {
   const auto app = std::make_unique<aldex::app::ModuleApp>(
       io.map, std::move(interlocks), aldex::plant::VirtualPlant(params, seed, std::move(faults)),
       config.time.settings.mode);
-  if (!app->loadRecipe(recipe.recipe)) throw std::runtime_error("cannot load the recipe");
+  const aldex::pmc::FdcParams fdc =
+      aldex::pmc::loadFdcParams(config.timingProfile, config.recipe, "PM1");
+  if (fdc.goldenTorr[0] == 0.0) {
+    std::cerr << "Module: warning: recipe " << config.recipe
+              << " has no golden for PM1, missing pulses are not detected\n";
+  }
+  if (!app->loadRecipe(recipe.recipe, fdc)) throw std::runtime_error("cannot load the recipe");
   aldex::ipc::FrameServer commands(config.commandPort);
   aldex::ipc::FrameServer states(config.statePort);
   std::cout << "Module: commands on " << commands.port() << ", state on " << states.port() << '\n'
@@ -128,6 +134,8 @@ int run(std::span<const char* const> args) {
   for (std::uint32_t tick = 0; stopRequested == 0; ++tick) {
     app->tick();
     printTransfers(app->transferEvents());
+    app->logNewAlarms(std::cout);
+    std::cout.flush();
     commands.service([&](const aldex::ipc::Frame& frame) { return app->handle(frame); });
     states.service([](const aldex::ipc::Frame&) { return aldex::ipc::Bytes{}; });
     if (tick % ticksPerState == 0) {

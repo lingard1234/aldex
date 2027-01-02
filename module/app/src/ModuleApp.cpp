@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -81,6 +82,17 @@ std::optional<plc::RealtimeReport> ModuleApp::stopRealtime() {
 
 void ModuleApp::writeFaultLabels(std::ostream& out, const plant::TimeSettings& settings) const {
   field_.plant().faults().writeLabels(out, settings, field_.nowNs());
+}
+
+void ModuleApp::logNewAlarms(std::ostream& out) {
+  // Ids only grow, and the oldest records may be gone by now.
+  for (const pmc::AlarmRecord& r : pm1_.alarms().records()) {
+    if (r.id <= loggedAlarmId_) continue;
+    loggedAlarmId_ = r.id;
+    out << std::format("{} t={}.{:03}s {} {} {} | action: {}\n", pmc::toString(r.severity),
+                       r.raisedAtMs / 1000, r.raisedAtMs % 1000, r.module, pmc::toString(r.code),
+                       pmc::alarmText(r), pmc::actionOf(r.code));
+  }
 }
 
 ipc::Bytes ModuleApp::handle(const ipc::Frame& frame) {

@@ -27,6 +27,9 @@ valves:
     response_max_ms: 6
     source: DATASHEET
     url: https://static.tlxtech.com/files/Atomic-Layer-Deposition-Pilot-Valve-Data-Sheet.pdf
+# golden_dp_torr: 정상 펄스 하나가 올리는 압력. 챔버와 레시피마다 다르고 FDC(명세서 8장)가 이 값의 20 %에 못 미치면 빠진 펄스로 본다.
+# 가상 장비에서 잰 값이다(seed 42, 10 ms마다 압력을 읽음. 빠른 레시피는 웨이퍼 24장, 공개 조건 레시피는 1장의 평균).
+# 밸브 지연이나 유량, 펄스 시간을 바꾸면 다시 잰다. 없으면 펄스를 판정하지 않는다.
 recipes:
   fast_simulation:
     tma_ms: 50
@@ -34,6 +37,7 @@ recipes:
     h2o_ms: 50
     purge2_ms: 1000
     cycles: 40
+    golden_dp_torr: { PM1: { ald1: 0.2914, ald2: 0.2438 } }
     source: ASSUMPTION
   # MIT.nano ALD-Plasma-Arradiance-XTDP의 Al2O3 열 ALD, 250 ℃. 사이클 수는 비교하려고 맞춘 값이다.
   reference_ald:
@@ -42,5 +46,6 @@ recipes:
     h2o_ms: 30
     purge2_ms: 45000
     cycles: 40
+    golden_dp_torr: { PM1: { ald1: 0.3300, ald2: 0.1688 } }
     source: REFERENCE
     url: https://web.mit.edu/mitnano-sops/www/sops/ald-plasma-arradiance-xtdp-sop.pdf
