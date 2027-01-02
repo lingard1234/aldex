@@ -10,6 +10,8 @@
 #include <ostream>
 #include <string_view>
 
+#include "aldex/app/BlackBoxNotes.hpp"
+#include "aldex/common/BlackBoxDump.hpp"
 #include "aldex/common/IoMap.hpp"
 #include "aldex/common/SimDriver.hpp"
 #include "aldex/ipc/Protocol.hpp"
@@ -64,12 +66,18 @@ public:
   // against which limit, and the automatic action of spec 4.3. Call it between ticks, it allocates.
   void logNewAlarms(std::ostream& out);
 
+  // The recording around an ALARM of PM1 or the TMC, 2 s after it (BBX-01). Call it after every
+  // tick. lastCall: the run ends, take what there is. settings: see writeFaultLabels().
+  [[nodiscard]] std::optional<common::BlackBoxDump> takeDump(const plant::TimeSettings& settings,
+                                                             bool lastCall = false);
+
   // Answers one frame from the CTC.
   [[nodiscard]] ipc::Bytes handle(const ipc::Frame& frame);
   [[nodiscard]] ipc::StateMsg state() const;
 
 private:
   [[nodiscard]] ipc::ReplyMsg run(const ipc::CommandMsg& msg);
+  void noteAlarms();
   [[nodiscard]] ipc::ReplyMsg runChamber(std::string_view command);
 
   std::mutex plcLock_;  // never contended in virtual mode
@@ -79,6 +87,8 @@ private:
   pmc::PMCController pm1_;
   tmc::TmcController tmc_;
   tmc::TmcController::Events transferEvents_;
+  BlackBoxNotes notes_;
+  std::uint32_t notedAlarmId_ = 0;
   std::uint32_t loggedAlarmId_ = 0;
   std::optional<plc::RealtimeLoop> realtime_;  // last: its threads end before the rest goes away
 };

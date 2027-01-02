@@ -51,7 +51,8 @@ ModuleApp::ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks,
       driver_(field_.plc().memory(), &plcLock_),
       tags_(map, driver_),
       pm1_("PM1", tags_),
-      tmc_(tags_, teach(field_.plant().transfer().params())) {
+      tmc_(tags_, teach(field_.plant().transfer().params())),
+      notes_(tags_) {
   (void)driver_.connect();  // SimDriver in the same process is always reachable
   if (mode == plant::TimeMode::Realtime) {
     realtime_.emplace(field_.plc(), field_.plant(), plcLock_);
@@ -73,6 +74,45 @@ void ModuleApp::tick() {
                           tags_.value("LLB.Gate.Closed") == 0.0);
   transferEvents_ = tmc_.tick(kTickMs, pm1_.handle(pmc::Cmd::GateReq).accepted);
   pm1_.tick(kTickMs);
+  noteAlarms();
+}
+
+// Only ALARMs: a warning stops nothing, so there is nothing to explain.
+void ModuleApp::noteAlarms() {
+  for (const tmc::TmcEvent& event : transferEvents_) {
+    if (event.kind == tmc::TmcEventKind::Alarm) notes_.alarm(event.unit, event.alarm, {});
+  }
+  const std::vector<pmc::AlarmRecord>& records = pm1_.alarms().records();
+  if (records.empty() || records.back().id == notedAlarmId_) return;
+  for (const pmc::AlarmRecord& r : records) {
+    if (r.id <= notedAlarmId_) continue;
+    notedAlarmId_ = r.id;
+    if (r.severity == pmc::Severity::Alarm) {
+      notes_.alarm(r.module, pmc::toString(r.code), pmc::alarmText(r));
+    }
+  }
+}
+
+std::optional<common::BlackBoxDump> ModuleApp::takeDump(const plant::TimeSettings& settings,
+                                                        bool lastCall) {
+  common::BlackBoxDump dump;
+  {
+    const std::scoped_lock hold(plcLock_);
+    plc::BlackBoxRecorder& recorder = field_.plc().blackBox();
+    if (lastCall) recorder.finish();
+    const std::optional<std::int16_t> alarm = recorder.ready();
+    if (!alarm) return std::nullopt;
+    dump.alarm = *alarm;
+  }
+  // Not under the lock: a fresh 0.7 MB costs more than filling it.
+  dump.frames.resize(plc::BlackBoxRecorder::kDumpFrames);
+  {
+    const std::scoped_lock hold(plcLock_);
+    dump.frames.resize(field_.plc().blackBox().take(dump.frames));
+  }
+  dump.run = plant::logHeader(settings);
+  notes_.explainNumbers(dump);
+  return dump;
 }
 
 std::optional<plc::RealtimeReport> ModuleApp::stopRealtime() {
@@ -98,8 +138,10 @@ void ModuleApp::logNewAlarms(std::ostream& out) {
 ipc::Bytes ModuleApp::handle(const ipc::Frame& frame) {
   if (frame.type != ipc::MessageType::Command) return {};
   const auto msg = ipc::decodeCommand(frame.payload);
-  return ipc::encode(frame.seq,
-                     msg ? run(*msg) : ipc::ReplyMsg{.accepted = false, .reason = "BAD_MESSAGE"});
+  if (!msg) return ipc::encode(frame.seq, {.accepted = false, .reason = "BAD_MESSAGE"});
+  const ipc::ReplyMsg reply = run(*msg);
+  if (reply.accepted) notes_.command(msg->module, msg->command, frame.seq);
+  return ipc::encode(frame.seq, reply);
 }
 
 ipc::ReplyMsg ModuleApp::run(const ipc::CommandMsg& msg) {
