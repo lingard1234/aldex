@@ -1,7 +1,7 @@
 #pragma once
 // Heater temperature loop: the PID of PLC-05 every 100 ms, plus the duty that holds the setpoint
 // as feedforward. Without the feedforward the integral would have to build up that duty after the
-// warm-up, 20 s longer until the last degree (docs/experiments/E8.md).
+// warm-up, 24 s longer until the last degree (docs/experiments/E8.md).
 
 #include "aldex/plc/Pid.hpp"
 

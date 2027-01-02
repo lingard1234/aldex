@@ -79,7 +79,7 @@ Controller softPlc() {
 }
 
 // The true temperature every 100 ms.
-std::vector<double> run(const HeaterParams& params, double powerLoss, Controller control) {
+std::vector<double> run(const HeaterParams& params, double powerLoss, const Controller& control) {
   HeaterModel heater(params, 42);
   std::vector<double> curve;
   curve.reserve(kEnd);
