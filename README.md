@@ -139,7 +139,7 @@ make demo
 | 레시피 실행, FDC, 알람 | `module/pmc/` | C++20 | 예정 | W2~W4 |
 | Virtual Plant, Soft PLC | [`field/`](field) | C++20 | 스캔, 하드 인터락, PM1의 온도·압력 모델 구현 | W2~W3 |
 | Module 프로세스 | [`module/app/`](module/app), [`module/ipc/`](module/ipc) | C++20 | 뼈대 (PM1만) | W5 |
-| 클러스터 제어 (CTC) | [`ctc/`](ctc) | C# .NET 8 | 뼈대 (명령과 상태 전달, 알람 모으기) | W5 |
+| 클러스터 제어 (CTC) | [`ctc/`](ctc) | C# .NET 8 | 잡과 스케줄러로 웨이퍼 자동 이송, 알람 모으기 (PM 1대) | W5 |
 | 장비 화면 (MMI) | [`mmi/`](mmi) | C# Avalonia | 뼈대 (PM1 창 하나), 목표는 [HTML 프로토타입](prototype/mmi-v6.html) | W6 |
 | SECS/GEM 호스트, MES | [`services/`](services) | Python, Spring Boot | 예정 | W7 |
 | 팹 플랫폼 | [`infra/`](infra) | Terraform, Kustomize | 정적 검사만 통과, 실제 기동 전 | W7~W8 |
