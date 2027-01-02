@@ -65,6 +65,7 @@ void FrameServer::acceptClient() {
   enable(fd, SOL_SOCKET, SO_NOSIGPIPE);
 #endif
   client_ = fd;
+  ++connections_;
 }
 
 void FrameServer::dropClient() {

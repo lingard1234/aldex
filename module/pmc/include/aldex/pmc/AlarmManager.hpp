@@ -47,13 +47,14 @@ struct AlarmRecord {
   std::int64_t clearedAtMs = -1;
   std::string ackedBy{};
   std::string clearedBy{};
+  std::uint64_t revision = 0;  // of the last change, see AlarmManager::revision()
 };
 
 enum class AlarmReply : std::uint8_t { Ok, UnknownAlarm, NotActive, NotAcked, CauseRemains };
 
 class AlarmManager {
 public:
-  // History kept here. Beyond it the oldest record that is not active goes.
+  // History kept here. Beyond it the record that changed longest ago goes, never an active one.
   static constexpr std::size_t kMaxRecords = 1024;
 
   // Whether the cause of an alarm is gone, so that it may be cleared.
@@ -71,6 +72,8 @@ public:
 
   // An ALARM that is not cleared yet. A job must not start or resume.
   [[nodiscard]] bool anyActive() const noexcept;
+  // Grows with every change of a record, so a reader finds what is new since it last looked.
+  [[nodiscard]] std::uint64_t revision() const noexcept { return revision_; }
   // Oldest first.
   [[nodiscard]] const std::vector<AlarmRecord>& records() const noexcept { return records_; }
 
@@ -80,6 +83,7 @@ private:
   CauseGone causeGone_;
   std::vector<AlarmRecord> records_;
   std::uint32_t lastId_ = 0;
+  std::uint64_t revision_ = 0;
 };
 
 // Columns of spec 4.3.

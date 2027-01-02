@@ -3,14 +3,15 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aldex.Ctc.Alarms;
 using Aldex.Ctc.Module;
 
 namespace Aldex.Ctc.Mmi;
 
 /// <summary>
-/// JSON lines for the MMI: state at a fixed period, and a reply to each command. Layout: docs/protocols.md.
+/// JSON lines for the MMI: state at a fixed period, every alarm that is new or changed, and a reply to each command. Layout: docs/protocols.md.
 /// </summary>
-public sealed class MmiServer(int port, TimeSpan statePeriod, ModuleLink module)
+public sealed class MmiServer(int port, TimeSpan statePeriod, ModuleLink module, AlarmBook alarms)
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, port);
 
@@ -60,10 +61,13 @@ public sealed class MmiServer(int port, TimeSpan statePeriod, ModuleLink module)
 
     private async Task SendStatesAsync(Connection connection, CancellationToken ct)
     {
+        var sent = 0L; // a new connection gets the whole history
         using var timer = new PeriodicTimer(statePeriod);
         do
         {
             await connection.WriteLineAsync(StateLine(module.State), ct);
+            (var changed, sent) = alarms.ChangedSince(sent);
+            foreach (var alarm in changed) await connection.WriteLineAsync(AlarmLine(alarm), ct);
         } while (await timer.WaitForNextTickAsync(ct));
     }
 
@@ -81,16 +85,20 @@ public sealed class MmiServer(int port, TimeSpan statePeriod, ModuleLink module)
         long seq = 0;
         string target;
         string command;
+        int? alarm = null;
         try
         {
             var message = JsonNode.Parse(line)!;
             seq = (long)message["seq"]!;
-            target = (string)message["module"]!;
+            // An alarm command names the alarm and the user where the others name the module.
+            if ((string?)message["type"] == "alarmCommand") alarm = (int)message["id"]!;
+            target = (string)message[alarm is null ? "module" : "user"]!;
             command = (string)message["command"]!;
             ArgumentNullException.ThrowIfNull(target);
             ArgumentNullException.ThrowIfNull(command);
             if (Encoding.UTF8.GetByteCount(target) > ModuleProtocol.MaxTextBytes ||
-                Encoding.UTF8.GetByteCount(command) > ModuleProtocol.MaxTextBytes)
+                Encoding.UTF8.GetByteCount(command) > ModuleProtocol.MaxTextBytes ||
+                (alarm is not null && string.IsNullOrWhiteSpace(target)))
             {
                 return (seq, new CommandReply(false, "BAD_MESSAGE"));
             }
@@ -100,6 +108,7 @@ public sealed class MmiServer(int port, TimeSpan statePeriod, ModuleLink module)
         {
             return (seq, new CommandReply(false, "BAD_MESSAGE"));
         }
+        if (alarm is { } id) return (seq, await alarms.ExecuteAsync(id, command, target, module, ct));
         // Soft interlocks (ALM-03, W5) are checked here, before the command leaves the CTC.
         return (seq, await module.SendAsync(target, command, ct));
     }
@@ -112,6 +121,28 @@ public sealed class MmiServer(int port, TimeSpan statePeriod, ModuleLink module)
         {
             new { id = "PM1", online = s is not null, state = s?.State, heaterC = s?.HeaterC, chamberTorr = s?.ChamberTorr },
         },
+    };
+
+    private static object AlarmLine(AlarmEntry a) => new
+    {
+        type = "alarm",
+        id = a.Id,
+        code = a.Code,
+        name = a.Definition.Name,
+        grade = a.Definition.Grade.ToString().ToUpperInvariant(),
+        actions = a.Definition.Actions.Select(x => x.ToString().ToUpperInvariant()),
+        guide = a.Definition.Guide,
+        module = a.Module,
+        state = a.State.ToString().ToUpperInvariant(),
+        text = a.Text,
+        count = a.Count,
+        raisedAtMs = a.RaisedAtMs,
+        lastAtMs = a.LastAtMs,
+        ackedAtMs = a.AckedAtMs,
+        ackedBy = a.AckedBy,
+        clearedAtMs = a.ClearedAtMs,
+        clearedBy = a.ClearedBy,
+        rootId = a.RootId,
     };
 
     // States and replies come from two tasks, so whole lines are written one at a time.

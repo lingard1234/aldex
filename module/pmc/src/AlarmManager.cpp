@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <limits>
 #include <utility>
 
 namespace aldex::pmc {
@@ -75,12 +76,17 @@ std::uint32_t AlarmManager::raise(Alarm code, std::string_view module, std::int6
     if (r.code != code || r.module != module || !isActive(r)) continue;
     ++r.count;
     r.lastAtMs = nowMs;
+    r.revision = ++revision_;
     return r.id;
   }
   if (records_.size() == kMaxRecords) {
-    const auto oldest = std::ranges::find_if_not(records_, isActive);
+    // The one that changed longest ago: a record that was cleared just now may not have been read
+    // by the CTC yet, which would show it as active for ever.
+    const auto oldest = std::ranges::min_element(records_, {}, [](const AlarmRecord& r) {
+      return isActive(r) ? std::numeric_limits<std::uint64_t>::max() : r.revision;
+    });
     // One active record per code and module at most, so there is always another.
-    if (oldest != records_.end()) records_.erase(oldest);
+    if (!isActive(*oldest)) records_.erase(oldest);
   }
   const Severity severity = severityOf(code);
   records_.push_back(
@@ -91,7 +97,8 @@ std::uint32_t AlarmManager::raise(Alarm code, std::string_view module, std::int6
        .module = std::string(module),
        .detail = detail,
        .raisedAtMs = nowMs,
-       .lastAtMs = nowMs});
+       .lastAtMs = nowMs,
+       .revision = ++revision_});
   return lastId_;
 }
 
@@ -102,6 +109,7 @@ AlarmReply AlarmManager::ack(std::uint32_t id, std::string_view user, std::int64
   r->state = AlarmState::Acked;
   r->ackedAtMs = nowMs;
   r->ackedBy = user;
+  r->revision = ++revision_;
   return AlarmReply::Ok;
 }
 
@@ -114,6 +122,7 @@ AlarmReply AlarmManager::clear(std::uint32_t id, std::string_view user, std::int
   r->state = AlarmState::Cleared;
   r->clearedAtMs = nowMs;
   r->clearedBy = user;
+  r->revision = ++revision_;
   return AlarmReply::Ok;
 }
 
@@ -123,6 +132,7 @@ void AlarmManager::newJob(std::int64_t nowMs) {
     r.state = AlarmState::Cleared;
     r.clearedAtMs = nowMs;
     r.clearedBy = kClosedByNewJob;
+    r.revision = ++revision_;
   }
 }
 

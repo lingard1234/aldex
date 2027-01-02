@@ -73,12 +73,52 @@ Bytes encode(std::uint32_t seq, const StateMsg& msg) {
   return frame(MessageType::State, seq, payload);
 }
 
+Bytes encode(std::uint32_t seq, const AlarmMsg& msg) {
+  Bytes payload;
+  putText(payload, msg.source);
+  put(payload, static_cast<std::uint64_t>(msg.run));
+  put(payload, msg.id);
+  for (const std::string_view text : {std::string_view(msg.module), std::string_view(msg.code),
+                                      std::string_view(msg.state), std::string_view(msg.text)}) {
+    putText(payload, text);
+  }
+  put(payload, msg.count);
+  for (const std::int64_t atMs : {msg.raisedAtMs, msg.lastAtMs, msg.ackedAtMs, msg.clearedAtMs}) {
+    put(payload, static_cast<std::uint64_t>(atMs));
+  }
+  putText(payload, msg.ackedBy);
+  putText(payload, msg.clearedBy);
+  return frame(MessageType::Alarm, seq, payload);
+}
+
+Bytes encode(std::uint32_t seq, const AlarmsSentMsg& msg) {
+  Bytes payload;
+  putText(payload, msg.source);
+  return frame(MessageType::AlarmsSent, seq, payload);
+}
+
 std::optional<CommandMsg> decodeCommand(std::span<const std::uint8_t> payload) {
   auto module = takeText(payload);
   if (!module) return std::nullopt;
   auto command = takeText(payload);
   if (!command || !payload.empty()) return std::nullopt;
   return CommandMsg{.module = std::move(*module), .command = std::move(*command)};
+}
+
+std::optional<AlarmCommandMsg> decodeAlarmCommand(std::span<const std::uint8_t> payload) {
+  auto source = takeText(payload);
+  if (!source) return std::nullopt;
+  auto command = takeText(payload);
+  if (!command || payload.size() < sizeof(std::uint32_t)) return std::nullopt;
+  const auto id = get<std::uint32_t>(payload);
+  payload = payload.subspan(sizeof(std::uint32_t));
+  auto user = takeText(payload);
+  // Who did it is part of the record (ALM-01 [4]), so an empty name is no command.
+  if (!user || user->empty() || !payload.empty()) return std::nullopt;
+  return AlarmCommandMsg{.source = std::move(*source),
+                         .command = std::move(*command),
+                         .id = id,
+                         .user = std::move(*user)};
 }
 
 void FrameReader::append(std::span<const std::uint8_t> bytes) {

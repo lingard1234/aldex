@@ -1,5 +1,6 @@
 #include "aldex/app/ModuleApp.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <format>
@@ -46,12 +47,13 @@ tmc::Teaching teach(const plant::TransferParams& params) {
 }  // namespace
 
 ModuleApp::ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks,
-                     plant::VirtualPlant plant, plant::TimeMode mode)
+                     plant::VirtualPlant plant, plant::TimeMode mode, std::int64_t run)
     : field_(map, std::move(interlocks), std::move(plant)),
       driver_(field_.plc().memory(), &plcLock_),
       tags_(map, driver_),
       pm1_("PM1", tags_),
-      tmc_(tags_, teach(field_.plant().transfer().params())) {
+      tmc_(tags_, teach(field_.plant().transfer().params())),
+      run_(run) {
   (void)driver_.connect();  // SimDriver in the same process is always reachable
   if (mode == plant::TimeMode::Realtime) {
     realtime_.emplace(field_.plc(), field_.plant(), plcLock_);
@@ -96,10 +98,15 @@ void ModuleApp::logNewAlarms(std::ostream& out) {
 }
 
 ipc::Bytes ModuleApp::handle(const ipc::Frame& frame) {
-  if (frame.type != ipc::MessageType::Command) return {};
-  const auto msg = ipc::decodeCommand(frame.payload);
-  return ipc::encode(frame.seq,
-                     msg ? run(*msg) : ipc::ReplyMsg{.accepted = false, .reason = "BAD_MESSAGE"});
+  const auto answer = [&](const auto& msg) {
+    return ipc::encode(frame.seq,
+                       msg ? run(*msg) : ipc::ReplyMsg{.accepted = false, .reason = "BAD_MESSAGE"});
+  };
+  if (frame.type == ipc::MessageType::Command) return answer(ipc::decodeCommand(frame.payload));
+  if (frame.type == ipc::MessageType::AlarmCommand) {
+    return answer(ipc::decodeAlarmCommand(frame.payload));
+  }
+  return {};
 }
 
 ipc::ReplyMsg ModuleApp::run(const ipc::CommandMsg& msg) {
@@ -121,6 +128,62 @@ ipc::ReplyMsg ModuleApp::runChamber(std::string_view command) {
     return {.accepted = result.accepted, .reason = std::string(pmc::toString(result.reason))};
   }
   return {.accepted = false, .reason = "UNKNOWN_COMMAND"};
+}
+
+ipc::ReplyMsg ModuleApp::run(const ipc::AlarmCommandMsg& msg) {
+  if (msg.source != "PM1") return {.accepted = false, .reason = "UNKNOWN_MODULE"};
+  pmc::AlarmReply reply{};
+  if (msg.command == "ACK") {
+    reply = pm1_.ackAlarm(msg.id, msg.user);
+  } else if (msg.command == "CLEAR") {
+    reply = pm1_.clearAlarm(msg.id, msg.user);
+  } else {
+    return {.accepted = false, .reason = "UNKNOWN_COMMAND"};
+  }
+  const bool ok = reply == pmc::AlarmReply::Ok;
+  return {.accepted = ok, .reason = ok ? "NONE" : std::string(pmc::toString(reply))};
+}
+
+void ModuleApp::resendAlarms() noexcept {
+  sentAlarms_ = 0;
+  resending_ = true;
+}
+
+std::vector<ipc::Bytes> ModuleApp::takeAlarmFrames() {
+  std::vector<ipc::Bytes> frames;
+  const std::uint64_t newest = pm1_.alarms().revision();
+  if (sentAlarms_ != newest) {
+    std::vector<const pmc::AlarmRecord*> changed;
+    for (const pmc::AlarmRecord& r : pm1_.alarms().records()) {
+      if (r.revision > sentAlarms_) changed.push_back(&r);
+    }
+    // In the order of the changes, so that one number tells what was sent.
+    std::ranges::sort(changed, {}, &pmc::AlarmRecord::revision);
+    if (changed.size() > kAlarmFrames) changed.resize(kAlarmFrames);
+    for (const pmc::AlarmRecord* r : changed) {
+      frames.push_back(
+          ipc::encode(++alarmSeq_, ipc::AlarmMsg{.source = "PM1",
+                                                 .run = run_,
+                                                 .id = r->id,
+                                                 .module = r->module,
+                                                 .code = std::string(pmc::toString(r->code)),
+                                                 .state = std::string(pmc::toString(r->state)),
+                                                 .text = pmc::alarmText(*r),
+                                                 .count = static_cast<std::uint32_t>(r->count),
+                                                 .raisedAtMs = r->raisedAtMs,
+                                                 .lastAtMs = r->lastAtMs,
+                                                 .ackedAtMs = r->ackedAtMs,
+                                                 .clearedAtMs = r->clearedAtMs,
+                                                 .ackedBy = r->ackedBy,
+                                                 .clearedBy = r->clearedBy}));
+      sentAlarms_ = r->revision;
+    }
+  }
+  if (resending_ && sentAlarms_ == newest) {
+    frames.push_back(ipc::encode(++alarmSeq_, ipc::AlarmsSentMsg{.source = "PM1"}));
+    resending_ = false;
+  }
+  return frames;
 }
 
 ipc::StateMsg ModuleApp::state() const {

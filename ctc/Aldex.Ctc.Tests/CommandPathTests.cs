@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json.Nodes;
+using Aldex.Ctc.Alarms;
 using Aldex.Ctc.Mmi;
 using Aldex.Ctc.Module;
 using Xunit;
@@ -26,8 +27,9 @@ public sealed class CommandPathTests : IAsyncDisposable
     {
         _commands.Start();
         _states.Start();
-        _link = new ModuleLink(PortOf(_commands), PortOf(_states), Short, 5 * Short);
-        var server = new MmiServer(0, Short, _link);
+        var alarms = AlarmTests.NewBook();
+        _link = new ModuleLink(PortOf(_commands), PortOf(_states), Short, 5 * Short, alarms);
+        var server = new MmiServer(0, Short, _link, alarms);
         server.Start();
         _ctc = Task.WhenAll(_link.RunAsync(_stop.Token), server.RunAsync(_stop.Token));
         _mmi.Connect(IPAddress.Loopback, server.Port);
@@ -62,6 +64,30 @@ public sealed class CommandPathTests : IAsyncDisposable
         await commands.GetStream().WriteAsync(ReplyTo(command.Seq), _stop.Token);
 
         await AssertReplyAsync(42, "NO_WAFER");
+    }
+
+    // ALM-01: module -> CTC -> MMI, and the ACK back to the record the module knows.
+    [Fact]
+    public async Task AlarmAndItsAck_PassThroughTheCtc()
+    {
+        using var commands = await _commands.AcceptTcpClientAsync(_stop.Token);
+        using var states = await _states.AcceptTcpClientAsync(_stop.Token);
+        await states.GetStream().WriteAsync(ModuleProtocolTests.Alarm, _stop.Token);
+        var alarm = await NextAsync(m => (string?)m["type"] == "alarm");
+        Assert.Equal(
+            ("PM-PD-01", "Pump-down timeout", "ALARM", "PM1", "ACKED", "leak"),
+            ((string?)alarm["code"], (string?)alarm["name"], (string?)alarm["grade"], (string?)alarm["module"],
+                (string?)alarm["state"], (string?)alarm["text"]));
+        Assert.Equal((10_000, 30_000, "kim"), ((long)alarm["raisedAtMs"]!, (long)alarm["ackedAtMs"]!, (string?)alarm["ackedBy"]));
+        Assert.Null(alarm["clearedAtMs"]);
+        Assert.False(string.IsNullOrEmpty((string?)alarm["guide"]));
+
+        var id = (int)alarm["id"]!;
+        await _writer.WriteLineAsync($$"""{"type":"alarmCommand","seq":9,"id":{{id}},"command":"CLEAR","user":"lee"}""");
+        var command = await ModuleProtocol.ReadFrameAsync(commands.GetStream(), _stop.Token);
+        Assert.Equal(ModuleProtocol.EncodeAlarmCommand(command.Seq, "PM1", "CLEAR", 7, "lee")[10..], command.Payload);
+        await commands.GetStream().WriteAsync(ReplyTo(command.Seq), _stop.Token);
+        await AssertReplyAsync(9, "NO_WAFER"); // whatever the module answers
     }
 
     [Fact]
@@ -128,6 +154,9 @@ public sealed class CommandPathTests : IAsyncDisposable
     [InlineData("{}")]
     [InlineData("""{"seq":"x","module":"PM1","command":"RUN"}""")]
     [InlineData("[]")]
+    [InlineData("""{"type":"alarmCommand","seq":0,"id":1,"command":"ACK"}""")]
+    [InlineData("""{"type":"alarmCommand","seq":0,"id":1,"command":"ACK","user":" "}""")]
+    [InlineData("""{"type":"alarmCommand","seq":0,"id":"x","command":"ACK","user":"kim"}""")]
     public async Task BadLine_IsAnsweredAndTheConnectionSurvives(string line)
     {
         await _writer.WriteLineAsync(line);

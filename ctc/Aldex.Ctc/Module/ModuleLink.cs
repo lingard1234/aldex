@@ -1,13 +1,14 @@
 using System.Net;
 using System.Net.Sockets;
+using Aldex.Ctc.Alarms;
 
 namespace Aldex.Ctc.Module;
 
 /// <summary>
-/// Connection to the Module process: one socket for command and reply, one for the state stream.
+/// Connection to the Module process: one socket for command and reply, one for state and alarms.
 /// Keeps reconnecting, so the programs can start in any order. Heartbeat supervision is SYS-02 (W5).
 /// </summary>
-public sealed class ModuleLink(int commandPort, int statePort, TimeSpan retryDelay, TimeSpan replyTimeout)
+public sealed class ModuleLink(int commandPort, int statePort, TimeSpan retryDelay, TimeSpan replyTimeout, AlarmBook alarms)
 {
     private readonly SemaphoreSlim _oneCommandAtATime = new(1);
     private volatile Session? _session;
@@ -25,11 +26,23 @@ public sealed class ModuleLink(int commandPort, int statePort, TimeSpan retryDel
             {
                 using var commands = await ConnectAsync(commandPort, ct);
                 using var states = await ConnectAsync(statePort, ct);
+                alarms.BeginSync(); // before a command can go out, see AlarmBook.ExecuteAsync
                 _session = new Session(commands, states);
                 while (true)
                 {
                     var frame = await ModuleProtocol.ReadFrameAsync(states.GetStream(), ct);
-                    if (frame.Type == MessageType.State) _state = ModuleProtocol.DecodeState(frame.Payload);
+                    switch (frame.Type)
+                    {
+                        case MessageType.State:
+                            _state = ModuleProtocol.DecodeState(frame.Payload);
+                            break;
+                        case MessageType.Alarm:
+                            alarms.Apply(ModuleProtocol.DecodeAlarm(frame.Payload));
+                            break;
+                        case MessageType.AlarmsSent:
+                            alarms.EndSync(ModuleProtocol.DecodeAlarmsSent(frame.Payload));
+                            break;
+                    }
                 }
             }
             catch (Exception e) when (e is IOException or SocketException or InvalidDataException or ObjectDisposedException)
@@ -49,7 +62,14 @@ public sealed class ModuleLink(int commandPort, int statePort, TimeSpan retryDel
     /// Never throws for a lost module: the reason says what happened. ct only cancels the wait for
     /// earlier commands; one that was sent runs until its reply or the timeout.
     /// </summary>
-    public async Task<CommandReply> SendAsync(string module, string command, CancellationToken ct)
+    public Task<CommandReply> SendAsync(string module, string command, CancellationToken ct) =>
+        SendAsync(seq => ModuleProtocol.EncodeCommand(seq, module, command), ct);
+
+    /// <summary>ACK or CLEAR for a record of the module. Otherwise like SendAsync.</summary>
+    public Task<CommandReply> SendAlarmAsync(string source, string command, uint id, string user, CancellationToken ct) =>
+        SendAsync(seq => ModuleProtocol.EncodeAlarmCommand(seq, source, command, id, user), ct);
+
+    private async Task<CommandReply> SendAsync(Func<uint, byte[]> encode, CancellationToken ct)
     {
         await _oneCommandAtATime.WaitAsync(ct);
         try
@@ -62,7 +82,7 @@ public sealed class ModuleLink(int commandPort, int statePort, TimeSpan retryDel
             try
             {
                 var seq = ++_seq;
-                await stream.WriteAsync(ModuleProtocol.EncodeCommand(seq, module, command), timeout.Token);
+                await stream.WriteAsync(encode(seq), timeout.Token);
                 return await ReadReplyAsync(stream, seq, timeout.Token);
             }
             catch (OperationCanceledException)

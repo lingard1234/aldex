@@ -12,5 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="../../config/aldex.yml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../config/alarms.yaml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

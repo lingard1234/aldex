@@ -26,10 +26,10 @@
 | W2~W4 | PC와 PLC 통신 (PIF-01~05) | [`plc_interface_plan_test.cpp`](../module/pmc/tests/plc_interface_plan_test.cpp) | 27 |
 | W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 71 (56 구현) |
 | W3 | PID와 히터 제어 (PLC-05) | [`pid_test.cpp`](../field/plc/tests/pid_test.cpp) | 15 (구현) |
-| W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp), [`pmc_alarm_test.cpp`](../module/pmc/tests/pmc_alarm_test.cpp), [`fdc_run_test.cpp`](../module/app/tests/fdc_run_test.cpp) | 45 (40 구현) |
+| W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp), [`pmc_alarm_test.cpp`](../module/pmc/tests/pmc_alarm_test.cpp), [`fdc_run_test.cpp`](../module/app/tests/fdc_run_test.cpp) | 46 (41 구현) |
 | W3~W5 | 장애 반응 시간 (E17) | [`fault_response_plan_test.cpp`](../module/app/tests/fault_response_plan_test.cpp) | 6 (5 구현) |
 | W5 | 로봇, 로드락 (TMC-02, 03) | [`tmc_test.cpp`](../module/tmc/tests/tmc_test.cpp) | 26 (구현) |
-| W5 | 잡, 스케줄러, 알람 집계 (JOB-01, 02, SCH-01, 02, ALM-01, 03, SYS-02) | [`ctc/Aldex.Ctc.Tests/`](../ctc/Aldex.Ctc.Tests) | 22 (16 구현) |
+| W5 | 잡, 스케줄러, 알람 집계 (JOB-01, 02, SCH-01, 02, ALM-01, 03, SYS-02) | [`ctc/Aldex.Ctc.Tests/`](../ctc/Aldex.Ctc.Tests) | 33 (29 구현) |
 | W2 | 주기와 출처 표시 (타이밍 모델) | [`timing_profile_test.cpp`](../module/app/tests/timing_profile_test.cpp) | 2 (구현) |
 | W2~W8 | 장비 전체 시나리오 (TC-01~14) | [`acceptance_test.cpp`](../module/pmc/tests/acceptance_test.cpp) | 14 |
 
@@ -101,6 +101,9 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 - FDC-MP-01의 CLEAR 조건 "밸브 복구"는 그 밸브의 펄스가 다시 정상으로 나온 것으로 봅니다. ALD 밸브에는 PC가 읽는 센서가 없어서, 정비(START_PM)의 SEASON 펄스로 확인합니다. 그때까지 ENABLE은 `FAULT_ACTIVE`로 거절합니다.
 - 펄스로 오른 압력이 퍼지가 끝나도 골든의 20% 이상 남아 있으면 그 펄스는 판정하지 않습니다. 정비의 리크 체크가 끝나면 챔버가 거의 비어 있어서, SEASON의 첫 사이클에는 가스가 채워지는 것만으로 압력이 오르기 때문입니다. 그래서 처음부터 고착된 밸브는 SEASON의 2, 3번째 사이클에서 찾습니다.
 - "누설 해소"는 압력으로 판단합니다. HOLD와 LKHOLD에서는 0.05 Torr 이하, DISABLED에서는 이송실 압력 이하가 되면 해소된 것으로 봅니다.
+- 연쇄 알람의 최초 원인(ALM-01의 3)은 울린 순서로 고릅니다. 알람이 울릴 때 같은 모듈에서 아직 해제되지 않은 가장 오래된 알람을 원인으로 봅니다. CTC의 알람은 모든 모듈에서 찾습니다. 순서만 보므로 틀릴 수 있고, E18의 기준선이 바로 이 방법입니다.
+- Module을 다시 켜면 그 전에 켜져 있던 알람은 CTC가 `MODULE-RESTART`로 닫습니다. 그대로 두면 아무도 해제할 수 없어 Job을 시작할 수 없습니다. 고장이 남아 있으면 Module이 그 고장을 다시 검사할 때 새 알람을 냅니다. 밸브 고장처럼 펄스를 내야 알 수 있는 고장은 그때까지 알람이 없어 Job을 막지 못합니다.
+- 알람 등급은 PMC의 것을 그대로 쓰고, Fault는 정의 파일에 없는 코드에만 씁니다. 복구 가이드 문구는 명세서의 CLEAR 조건을 풀어 쓴 것입니다.
 - FDC-PK-01은 웨이퍼마다 한 번, FDC-TV-01과 02는 기준을 새로 만들 때까지 한 번만 기록합니다. 프로토타입과 같습니다.
 
 명세서에 없어서 테스트를 만들지 않은 것:

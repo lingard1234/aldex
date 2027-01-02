@@ -52,6 +52,7 @@ ctest --test-dir build -R Acceptance --output-on-failure
 | `module.time_mode` | `virtual`은 가상 시간. `realtime`은 플랜트와 PLC가 각자 스레드에서 OS 시계를 따른다. 주기를 재는 용도라 결과가 실행마다 다르고, Ctrl+C로 끝내면 스캔 통계를 출력한다 |
 | `module.speed` | 배속. 1, 10, 100 중 하나. 컴퓨터가 못 따라가면 그보다 느리게 돈다. `realtime`에서 1이 아니면 경고를 남기고 1배로 바꾼다 |
 | `module.seed` | 난수의 시작값. 로그 첫 줄에 모드, 배속과 함께 남는다. 센서 노이즈, 밸브 지연, MFC 오차, 랜덤 고장, 웨이퍼 미끄러짐이 이 값으로 정해진다 |
+| `ctc.alarms` | 알람 정의 파일. 코드마다 이름, 등급, 자동 동작, 복구 가이드를 적는다. PMC에 알람 코드를 더하면 여기에도 더한다 |
 | `ctc.mmi_port` | CTC가 여는 포트. MMI도 이 값으로 연결 |
 | `ctc.mmi_state_period_ms` | CTC가 MMI로 상태를 보내는 주기 (명세 100 ms) |
 | `ctc.module_retry_ms`, `mmi.ctc_retry_ms` | 끊겼을 때 다시 연결하는 간격 |
