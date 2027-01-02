@@ -96,10 +96,12 @@ std::string pulses(Edge& edge, std::string_view in) {
   return q;
 }
 
-// Everything shut, load locks and chambers at vacuum, heaters at 300 C: any one output may turn on.
+// Everything shut, load locks and chambers at vacuum, heaters whole and at 300 C: any one output
+// may turn on.
 InterlockInputs safeInputs() {
   InterlockInputs in;
   in.closed.fill(true);
+  in.ok.fill(true);
   for (const Analog a :
        {Analog::LlaTorr, Analog::LlbTorr, Analog::Pm1Torr, Analog::Pm2Torr, Analog::Pm3Torr}) {
     in.analog[at(a)] = 0.02;
@@ -134,14 +136,15 @@ struct Pm {
   Output heater;
   Analog torr;
   Analog heaterC;
+  Digital heaterOk;
 };
 constexpr std::array<Pm, 3> kPms{{
     {Output::Pm1Gate, Output::Pm1Ald1, Output::Pm1Ald2, Output::Pm1Heater, Analog::Pm1Torr,
-     Analog::Pm1HeaterC},
+     Analog::Pm1HeaterC, Digital::Pm1HeaterOk},
     {Output::Pm2Gate, Output::Pm2Ald1, Output::Pm2Ald2, Output::Pm2Heater, Analog::Pm2Torr,
-     Analog::Pm2HeaterC},
+     Analog::Pm2HeaterC, Digital::Pm2HeaterOk},
     {Output::Pm3Gate, Output::Pm3Ald1, Output::Pm3Ald2, Output::Pm3Heater, Analog::Pm3Torr,
-     Analog::Pm3HeaterC},
+     Analog::Pm3HeaterC, Digital::Pm3HeaterOk},
 }};
 struct LoadLock {
   Output door;
@@ -507,6 +510,9 @@ TEST(PLC03, Il11BlocksHeaterWithoutHeaterOk) {
       in.analog[at(pm.heaterC)] = tempC;
       EXPECT_EQ(tryAlone(in, pm.heater), 11) << tempC;
     }
+    in.analog[at(pm.heaterC)] = 25.0;  // cold enough, but the heater wire is broken
+    in.ok[at(pm.heaterOk)] = false;
+    EXPECT_EQ(tryAlone(in, pm.heater), 11);
   }
 }
 TEST(PLC03, OutputTurnsOffInTheScanWhereItsConditionFails) {
@@ -528,6 +534,25 @@ TEST_F(PLC03Scan, BrokenHeaterSensorTurnsTheHeaterOff) {
   plc_->execute();
   EXPECT_FALSE(plc_->outputs().heaterOn);
   EXPECT_EQ(read("PLC.Interlock.LastId"), 11);
+  EXPECT_EQ(read("PM1.Heater.Ok"), 1.0);  // the sensor broke, not the heater
+}
+TEST_F(PLC03Scan, BrokenHeaterWireTurnsTheHeaterOffAndTellsThePc) {
+  PlantOutputs sensors;
+  plc_->readInputs(sensors);
+  plc_->execute();
+  ASSERT_TRUE(plc_->outputs().heaterOn);
+  EXPECT_EQ(read("PM1.Heater.Ok"), 1.0);
+  sensors.heaterOk = false;
+  plc_->readInputs(sensors);
+  plc_->execute();
+  EXPECT_FALSE(plc_->outputs().heaterOn);
+  EXPECT_EQ(read("PLC.Interlock.LastId"), 11);
+  EXPECT_EQ(read("PM1.Heater.Ok"), 0.0);
+  sensors.heaterOk = true;
+  plc_->readInputs(sensors);
+  plc_->execute();
+  EXPECT_TRUE(plc_->outputs().heaterOn);
+  EXPECT_EQ(read("PM1.Heater.Ok"), 1.0);
 }
 TEST(HeaterControl, FullPowerWhenColdAndTheHoldingDutyAtTheSetpoint) {
   using aldex::plc::HeaterControl;
@@ -642,6 +667,8 @@ TEST(PLC03, UnusableTablesAreRejected) {
       "{ id: 5, output: PM1.Gate, below: { PM1.Pressure: 1, TM.Pressure: 1 } }",
       "{ id: 5, output: PM1.Gate, below: { PM1.Presure: 1 } }",
       "{ id: 5, output: PM1.Gate, not_above: { PM1.Pressure: 0.1 } }",
+      "{ id: 11, output: PM1.Heater, ok: PM1.HeaterTemp }",
+      "{ id: 11, output: PM1.Heater, ok: [PM1.HeaterOk] }",
       "just text",
   };
   for (const std::string& rule : badRules) {

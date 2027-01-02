@@ -180,30 +180,55 @@ TEST(PLT06, OffsetHiddenByABrokenSensorIsRefused) {
             std::string::npos);
 }
 
-// A heater fault cuts the power at once, so the temperature falls until the sensor breaks.
-TEST(PLT06, HeaterFaultHiddenByABrokenSensorIsRefused) {
-  for (const std::string kind : {"kind: HEATER_OPEN, ", "kind: HEATER_WORN, strength: 0.3, "}) {
-    const std::string broken = "kind: SENSOR_OPEN, start_ms: 5000";
-    EXPECT_TRUE(hidden(broken, kind + "start_ms: 5000"));
-    EXPECT_FALSE(hidden(broken, kind + "start_ms: 4999"));
-    // Once the sensor is back, the reading shows the heat that was lost in the meantime.
-    const std::string repaired = broken + ", duration_ms: 1000";
-    EXPECT_FALSE(hidden(repaired, kind + "start_ms: 5000, duration_ms: 1000"));
-    // The interlock turned the heater off from 5 s to 6 s: one dead time later no power arrives.
-    EXPECT_TRUE(hidden(repaired, kind + "start_ms: 7000, duration_ms: 1000"));
-    EXPECT_FALSE(hidden(repaired, kind + "start_ms: 6999, duration_ms: 1000"));
-    EXPECT_FALSE(hidden(repaired, kind + "start_ms: 7000, duration_ms: 1001"));
-  }
+// A worn heater loses power at once, so the temperature falls until the sensor breaks.
+TEST(PLT06, WornHeaterHiddenByABrokenSensorIsRefused) {
+  const std::string worn = "kind: HEATER_WORN, strength: 0.3, ";
+  const std::string broken = "kind: SENSOR_OPEN, start_ms: 5000";
+  EXPECT_TRUE(hidden(broken, worn + "start_ms: 5000"));
+  EXPECT_FALSE(hidden(broken, worn + "start_ms: 4999"));
+  // Once the sensor is back, the reading shows the heat that was lost in the meantime.
+  const std::string repaired = broken + ", duration_ms: 1000";
+  EXPECT_FALSE(hidden(repaired, worn + "start_ms: 5000, duration_ms: 1000"));
+  // The interlock turned the heater off from 5 s to 6 s: one dead time later no power arrives.
+  EXPECT_TRUE(hidden(repaired, worn + "start_ms: 7000, duration_ms: 1000"));
+  EXPECT_FALSE(hidden(repaired, worn + "start_ms: 6999, duration_ms: 1000"));
+  EXPECT_FALSE(hidden(repaired, worn + "start_ms: 7000, duration_ms: 1001"));
+}
+
+// The heater wire has a signal of its own (HTR_OK), so neither the sensor nor a cold heater hides
+// it.
+TEST(PLT06, BrokenHeaterWireAlwaysShows) {
+  const std::string open = "kind: HEATER_OPEN, start_ms: 5000";
+  EXPECT_FALSE(hidden("kind: SENSOR_OPEN, start_ms: 5000", open));
+  EXPECT_FALSE(
+      hidden("kind: SENSOR_OPEN, start_ms: 3000, duration_ms: 1000", open + ", duration_ms: 1000"));
+  EXPECT_EQ(errorOf("{faults: [{kind: HEATER_OPEN, module: PM1, duration_ms: 1}]}"), "");
+}
+
+// The interlock turns the heater off while the wire is broken. That reaches the heater one dead
+// time (2 s) later, so there is no power to lose from 5 s to 6 s and from 7 s to 8 s.
+TEST(PLT06, WornHeaterHiddenByABrokenWireIsRefused) {
+  const std::string open = "kind: HEATER_OPEN, start_ms: 5000, duration_ms: 1000";
+  const std::string worn = "kind: HEATER_WORN, strength: 0.3, ";
+  EXPECT_TRUE(hidden(open, worn + "start_ms: 5000, duration_ms: 1000"));
+  EXPECT_TRUE(hidden(open, worn + "start_ms: 7000, duration_ms: 1000"));
+  EXPECT_FALSE(hidden(open, worn + "start_ms: 5000, duration_ms: 1001"));
+  EXPECT_FALSE(hidden(open, worn + "start_ms: 6999, duration_ms: 1000"));
+  EXPECT_FALSE(hidden(open, worn + "start_ms: 7000, duration_ms: 1001"));
+  // Broken for longer than the dead time, the two meet.
+  const std::string longer = "kind: HEATER_OPEN, start_ms: 5000, duration_ms: 3000";
+  EXPECT_TRUE(hidden(longer, worn + "start_ms: 5000, duration_ms: 5000"));
+  EXPECT_FALSE(hidden(longer, worn + "start_ms: 5000, duration_ms: 5001"));
 }
 
 // No power has reached the heater by then, so there is none to lose.
-TEST(PLT06, HeaterFaultOverBeforeTheFirstPowerIsRefused) {
+TEST(PLT06, WornHeaterOverBeforeTheFirstPowerIsRefused) {
   const auto refused = [](const std::string& fault) {
     return errorOf("{faults: [{module: PM1, " + fault + "}]}").find("before the heater gets") !=
            std::string::npos;
   };
-  EXPECT_TRUE(refused("kind: HEATER_OPEN, duration_ms: 2000"));
-  EXPECT_FALSE(refused("kind: HEATER_OPEN, duration_ms: 2001"));
+  EXPECT_TRUE(refused("kind: HEATER_WORN, strength: 0.3, duration_ms: 2000"));
+  EXPECT_FALSE(refused("kind: HEATER_WORN, strength: 0.3, duration_ms: 2001"));
   EXPECT_TRUE(refused("kind: HEATER_WORN, strength: 0.3, start_ms: 100, duration_ms: 1000"));
   EXPECT_FALSE(refused("kind: HEATER_WORN, strength: 0.3"));
   EXPECT_FALSE(refused("kind: SENSOR_OFFSET, strength: 3, duration_ms: 10"));
@@ -231,7 +256,7 @@ TEST(PLT06, RandomFaultsNeverHideEachOther) {
         if (other.kind == FaultKind::SensorOffset) {
           EXPECT_LT(other.startNs, broken.startNs) << seed;
         }
-        if (other.kind == FaultKind::HeaterOpen || other.kind == FaultKind::HeaterWorn) {
+        if (other.kind == FaultKind::HeaterWorn) {
           EXPECT_LT(other.startNs, broken.startNs) << seed;
           ++heaterBeforeSensor;
         }
@@ -345,7 +370,8 @@ TEST(PLT06, EveryVisibleFaultChangesASignal) {
       const PlantOutputs& a = broken.read();
       const PlantOutputs& b = healthy.read();
       differs = a.heaterC != b.heaterC || a.heaterSensorBreak != b.heaterSensorBreak ||
-                a.chamberTorr != b.chamberTorr || a.aldClosed != b.aldClosed;
+                a.heaterOk != b.heaterOk || a.chamberTorr != b.chamberTorr ||
+                a.aldClosed != b.aldClosed;
     }
     EXPECT_TRUE(differs) << toString(target.kind) << ' ' << toString(target.part);
   }

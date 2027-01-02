@@ -49,18 +49,29 @@ enum class Analog : std::uint8_t {
 };
 inline constexpr std::size_t kAnalogCount = 9;
 
+// Signals that say "this part works".
+enum class Digital : std::uint8_t {
+  Pm1HeaterOk,  // HTR_OK
+  Pm2HeaterOk,
+  Pm3HeaterOk,
+};
+inline constexpr std::size_t kDigitalCount = 3;
+
 [[nodiscard]] constexpr std::size_t at(Output o) noexcept { return static_cast<std::size_t>(o); }
 [[nodiscard]] constexpr std::size_t at(Analog a) noexcept { return static_cast<std::size_t>(a); }
+[[nodiscard]] constexpr std::size_t at(Digital d) noexcept { return static_cast<std::size_t>(d); }
 
 using OutputBits = std::array<bool, kOutputCount>;
 
-// The sensors the rules look at. A value nobody has set blocks: closed is false and an analog value
-// is NaN, which fails every comparison. A broken sensor is reported as NaN for the same reason.
+// The sensors the rules look at. A value nobody has set blocks: closed and ok are false and an
+// analog value is NaN, which fails every comparison. A broken sensor is reported as NaN for the
+// same reason.
 struct InterlockInputs {
   InterlockInputs() { analog.fill(std::numeric_limits<double>::quiet_NaN()); }
 
   OutputBits closed{};  // limit switch "fully closed", unused for heaters
   std::array<double, kAnalogCount> analog{};
+  std::array<bool, kDigitalCount> ok{};
 };
 
 // `output` may be on only while every condition given here holds.
@@ -79,6 +90,7 @@ struct InterlockRule {
   std::vector<Output> closed;        // these are shut and not commanded open
   std::optional<Below> below;        // value < limit
   std::optional<NotAbove> notAbove;  // value <= limit
+  std::optional<Digital> ok{};       // the part reports that it works
 };
 
 struct InterlockTable {

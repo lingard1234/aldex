@@ -39,6 +39,7 @@ private:
   common::PlcMemory memory_;
   const common::IoTag& heaterPv_;
   const common::IoTag& heaterSv_;
+  const common::IoTag& heaterOk_;
   const common::IoTag& pressure_;
   const common::IoTag& gateClosed_;
   const common::IoTag& gateOpen_;

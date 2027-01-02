@@ -78,7 +78,7 @@ protected:
 }  // namespace
 
 TEST(E17, TemperatureSpikeTurnsTheHeaterOffWithinOneScan) {
-  // PLC-03: a reading of 450 C or more, or a broken sensor, forces the heater output off.
+  // PLC-03: a reading of 450 C or more, a broken sensor or a broken heater forces the output off.
   std::ifstream csv(ALDEX_IO_MAP_CSV);
   const common::IoMapResult io = common::loadIoMap(csv);
   ASSERT_TRUE(io.ok());
@@ -88,7 +88,8 @@ TEST(E17, TemperatureSpikeTurnsTheHeaterOffWithinOneScan) {
   // The heater starts at 25 C, so this reads about 475 C.
   const plant::FaultRequest spike{.kind = plant::FaultKind::SensorOffset, .strength = 450.0};
   const plant::FaultRequest broken{.kind = plant::FaultKind::SensorOpen};
-  for (plant::FaultRequest request : {spike, broken}) {
+  const plant::FaultRequest wire{.kind = plant::FaultKind::HeaterOpen};
+  for (plant::FaultRequest request : {spike, broken, wire}) {
     // At every plant step between two scans.
     for (std::int64_t offsetNs = 0; offsetNs < kScanNs; offsetNs += 100'000) {
       const std::int64_t faultNs = 50 * kScanNs + offsetNs;
@@ -142,6 +143,39 @@ TEST_F(E17Module, StuckAldValveAbortsAtTheSecondMissedPulse) {
     }
   }
   times.print("stuck ALD valve");
+}
+
+// PM-TC-02 needs both HTR_OK = 0 and a heater below 295 C, so most of the time is the cooling.
+TEST_F(E17Module, BrokenHeaterWireAbortsBelow295AndEndsDisabled) {
+  const std::int64_t aldMs = timeOf(PMState::Ald);
+  Times times;
+  for (std::int64_t offsetMs = 0; offsetMs < 1'700; offsetMs += 171) {  // one cycle
+    const std::int64_t faultMs = aldMs + 2'000 + offsetMs;
+    const auto pm1 =
+        make(oneFault({.kind = plant::FaultKind::HeaterOpen, .startNs = faultMs * kMsNs}));
+    ASSERT_TRUE(pm1->start());
+    double lastC = 300.0;
+    while (pm1->pm.snapshot().state != PMState::Post && pm1->nowMs() < faultMs + 30'000) {
+      lastC = pm1->pm.snapshot().heaterC;
+      pm1->tick();
+    }
+    ASSERT_EQ(pm1->pm.snapshot().state, PMState::Post);
+    times.add(pm1->nowMs() - faultMs);
+    EXPECT_GE(lastC, 295.0);  // the very tick in which it fell below
+    EXPECT_LT(pm1->pm.snapshot().heaterC, 295.0);
+    EXPECT_FALSE(pm1->field.plc().outputs().heaterOn);
+    const auto& records = pm1->pm.alarms().records();
+    ASSERT_EQ(records.size(), 1U);
+    EXPECT_EQ(records[0].code, pmc::Alarm::HeaterDeviation);
+
+    ASSERT_TRUE(pm1->runUntil(PMState::Done));
+    EXPECT_EQ(pm1->pm.snapshot().result, pmc::WaferResult::Partial);
+    pm1->pm.setWaferInside(false);
+    pm1->run(10);
+    EXPECT_EQ(pm1->pm.snapshot().state, PMState::Disabled);
+    EXPECT_EQ(records.size(), 1U);
+  }
+  times.print("heater wire breaks in ALD");
 }
 
 // The pump stops while the last purge still flows, so the chamber cannot reach 0.05 Torr.

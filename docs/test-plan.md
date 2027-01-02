@@ -18,16 +18,16 @@
 | W1 | PM 상태 머신 무작위 명령 (PMC 명세 2장) | [`pm_random_test.cpp`](../module/pmc/tests/pm_random_test.cpp) | 1 (구현) |
 | W2 | 물리 모델, 센서 프로필 (PLT-01, 02, 05) | [`plant_plan_test.cpp`](../field/plant/tests/plant_plan_test.cpp) | 29 (28 구현) |
 | W2 | 고장 주입기 (PLT-06의 1, 3) | [`fault_injector_test.cpp`](../field/plant/tests/fault_injector_test.cpp) | 13 (구현) |
-| W2 | 고장 시나리오, 랜덤 고장, Module 연결 (PLT-06의 2, 4) | [`fault_scenario_test.cpp`](../field/plant/tests/fault_scenario_test.cpp), [`options_test.cpp`](../module/app/tests/options_test.cpp) | 20 (구현) |
+| W2 | 고장 시나리오, 랜덤 고장, Module 연결 (PLT-06의 2, 4) | [`fault_scenario_test.cpp`](../field/plant/tests/fault_scenario_test.cpp), [`options_test.cpp`](../module/app/tests/options_test.cpp) | 22 (구현) |
 | W2 | 로봇, 로드락 모델과 Module 연결 (PLT-03) | [`transfer_model_test.cpp`](../field/plant/tests/transfer_model_test.cpp), [`transfer_io_test.cpp`](../field/plc/tests/transfer_io_test.cpp), [`wafer_transfer_test.cpp`](../module/app/tests/wafer_transfer_test.cpp) | 30 (구현) |
 | W2 | 가상 시간, 배속, 로그 헤더 (PLT-04의 1, 3, 4) | [`time_mode_test.cpp`](../field/plc/tests/time_mode_test.cpp) | 6 (구현) |
 | W2 | 실제 시간 모드 (PLT-04의 2) | [`realtime_test.cpp`](../field/plc/tests/realtime_test.cpp) | 6 (구현) |
 | W2 | 레시피 변환과 실행 (PMC-01) | [`recipe_test.cpp`](../module/pmc/tests/recipe_test.cpp), [`recipe_run_test.cpp`](../module/app/tests/recipe_run_test.cpp) | 31 (구현) |
 | W2~W4 | PC와 PLC 통신 (PIF-01~05) | [`plc_interface_plan_test.cpp`](../module/pmc/tests/plc_interface_plan_test.cpp) | 27 |
-| W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 71 (56 구현) |
+| W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 72 (57 구현) |
 | W3 | PID와 히터 제어 (PLC-05) | [`pid_test.cpp`](../field/plc/tests/pid_test.cpp) | 15 (구현) |
-| W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp), [`pmc_alarm_test.cpp`](../module/pmc/tests/pmc_alarm_test.cpp), [`fdc_run_test.cpp`](../module/app/tests/fdc_run_test.cpp) | 45 (40 구현) |
-| W3~W5 | 장애 반응 시간 (E17) | [`fault_response_plan_test.cpp`](../module/app/tests/fault_response_plan_test.cpp) | 6 (5 구현) |
+| W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp), [`pmc_alarm_test.cpp`](../module/pmc/tests/pmc_alarm_test.cpp), [`fdc_run_test.cpp`](../module/app/tests/fdc_run_test.cpp) | 46 (41 구현) |
+| W3~W5 | 장애 반응 시간 (E17) | [`fault_response_plan_test.cpp`](../module/app/tests/fault_response_plan_test.cpp) | 7 (6 구현) |
 | W5 | 로봇, 로드락 (TMC-02, 03) | [`tmc_test.cpp`](../module/tmc/tests/tmc_test.cpp) | 26 (구현) |
 | W5 | 잡, 스케줄러, 알람 집계 (JOB-01, 02, SCH-01, 02, ALM-01, 03, SYS-02) | [`ctc/Aldex.Ctc.Tests/`](../ctc/Aldex.Ctc.Tests) | 22 (16 구현) |
 | W2 | 주기와 출처 표시 (타이밍 모델) | [`timing_profile_test.cpp`](../module/app/tests/timing_profile_test.cpp) | 2 (구현) |
@@ -72,6 +72,8 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 | 장애 | 기대 반응 | 시간 기준 | 근거 | 필요한 기능 |
 | --- | --- | --- | --- | --- |
 | 온도 센서 값이 450 ℃를 넘게 튀거나 단선 | 히터 출력 OFF | 다음 스캔(1 ms) | PLC-03 | PLT-06, PLC-03 |
+| 히터 선이 끊어짐 | 히터 출력 OFF | 다음 스캔(1 ms) | PLC-03, PMC 명세 5.1 | PLT-06, PLC-03 |
+| 히터 선이 끊어지고 온도가 295 ℃ 아래로 내려감 | PM-TC-02, POST, 반출 뒤 DISABLED | 295 ℃ 아래가 된 tick | PMC 명세 4.3 | PLT-06, AlarmManager |
 | ALD 밸브가 열리지 않음 | FDC-MP-01, ALD 밸브 닫힘, POST | 두 번째 빠진 펄스 | PMC 명세 4.3, TC-03 | PLT-06, FdcMonitor |
 | 공정 뒤 압력이 내려가지 않음 | PM-PD-01, HOLD, 게이트 차단 | 20초 | PMC 명세 2.1, TC-04 | PLT-02, AlarmManager |
 | 대기 중 압력이 TM보다 높음 | PM-GI-01, DISABLED | 15초 | PMC 명세 2.1, TC-05 | PLT-02, AlarmManager |
@@ -100,6 +102,7 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 - ALD, SEASON, MONITOR 중에 PLC가 펄스를 스스로 멈추면(인터락이 막았거나 테이블을 거부함) 알람 `PM-PLS-01`을 냅니다. ALD의 웨이퍼는 POST와 PUMP를 거쳐 PARTIAL로 끝내고, 반출한 뒤 DISABLED로 갑니다. SEASON과 MONITOR는 바로 DISABLED로 갑니다. PMC 명세 4.3에는 아직 이 코드가 없습니다.
 - FDC-MP-01의 CLEAR 조건 "밸브 복구"는 그 밸브의 펄스가 다시 정상으로 나온 것으로 봅니다. ALD 밸브에는 PC가 읽는 센서가 없어서, 정비(START_PM)의 SEASON 펄스로 확인합니다. 그때까지 ENABLE은 `FAULT_ACTIVE`로 거절합니다.
 - 펄스로 오른 압력이 퍼지가 끝나도 골든의 20% 이상 남아 있으면 그 펄스는 판정하지 않습니다. 정비의 리크 체크가 끝나면 챔버가 거의 비어 있어서, SEASON의 첫 사이클에는 가스가 채워지는 것만으로 압력이 오르기 때문입니다. 그래서 처음부터 고착된 밸브는 SEASON의 2, 3번째 사이클에서 찾습니다.
+- `HTR_OK`는 히터 선이 이어져 있는지만 나타냅니다. 온도 센서 단선은 따로 처리합니다. PLC가 히터를 끄지만, 명세에 맞는 알람 코드가 없어 PMC 알람은 나지 않습니다.
 - "누설 해소"는 압력으로 판단합니다. HOLD와 LKHOLD에서는 0.05 Torr 이하, DISABLED에서는 이송실 압력 이하가 되면 해소된 것으로 봅니다.
 - FDC-PK-01은 웨이퍼마다 한 번, FDC-TV-01과 02는 기준을 새로 만들 때까지 한 번만 기록합니다. 프로토타입과 같습니다.
 

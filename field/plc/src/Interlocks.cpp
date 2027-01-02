@@ -23,6 +23,8 @@ constexpr std::array<std::string_view, kOutputCount> kOutputNames{
 constexpr std::array<std::string_view, kAnalogCount> kAnalogNames{
     "LLA.Pressure", "LLB.Pressure",   "TM.Pressure",    "PM1.Pressure",  "PM2.Pressure",
     "PM3.Pressure", "PM1.HeaterTemp", "PM2.HeaterTemp", "PM3.HeaterTemp"};
+constexpr std::array<std::string_view, kDigitalCount> kDigitalNames{"PM1.HeaterOk", "PM2.HeaterOk",
+                                                                    "PM3.HeaterOk"};
 
 template <typename Id, std::size_t N>
 Id lookUp(const std::array<std::string_view, N>& names, const std::string& name) {
@@ -52,7 +54,8 @@ InterlockRule parseRule(const YAML::Node& node) {
   // A misspelled condition must not be dropped in silence.
   for (const auto& entry : node) {
     const auto key = entry.first.as<std::string>();
-    constexpr std::array<std::string_view, 5> kKeys{"id", "output", "closed", "below", "not_above"};
+    constexpr std::array<std::string_view, 6> kKeys{"id",    "output",    "closed",
+                                                    "below", "not_above", "ok"};
     if (std::ranges::find(kKeys, key) == kKeys.end())
       throw std::runtime_error("unknown key " + key);
   }
@@ -85,7 +88,10 @@ InterlockRule parseRule(const YAML::Node& node) {
     const auto [value, text] = comparison(notAbove);
     rule.notAbove = {value, lookUp<Analog>(kAnalogNames, text)};
   }
-  if (rule.closed.empty() && !rule.below && !rule.notAbove) {
+  if (const YAML::Node ok = node["ok"]) {
+    rule.ok = lookUp<Digital>(kDigitalNames, ok.as<std::string>());
+  }
+  if (rule.closed.empty() && !rule.below && !rule.notAbove && !rule.ok) {
     throw std::runtime_error("no condition");
   }
   return rule;
@@ -165,6 +171,7 @@ bool Interlocks::holds(const InterlockRule& rule, const InterlockInputs& in,
     // A new request does not shut something that is already open.
     if (requested[o] && !wasOn) return false;
   }
+  if (rule.ok && !in.ok[at(*rule.ok)]) return false;
   // Written so that NaN fails.
   if (rule.below && !(in.analog[at(rule.below->value)] < rule.below->limit)) return false;
   return !rule.notAbove ||
