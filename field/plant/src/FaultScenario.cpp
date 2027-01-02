@@ -180,6 +180,9 @@ std::string describe(FaultKind kind, Module module, Part part) {
 }
 
 bool isVisible(const FaultRequest& fault) {
+  // Not in kVisibleFaults, which the random faults are drawn from: a robot that stands still anyway
+  // would not show it. Here somebody has chosen the time.
+  if (fault.kind == FaultKind::RobotTimeout) return true;
   return fault.module == Module::Pm1 &&
          std::ranges::any_of(VirtualPlant::kVisibleFaults, [&](const FaultTarget& target) {
            return target.kind == fault.kind && target.part == fault.part;

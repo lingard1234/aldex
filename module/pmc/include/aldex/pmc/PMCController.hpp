@@ -45,6 +45,8 @@ public:
   [[nodiscard]] bool loadRecipe(const ConvertedRecipe& recipe, const FdcParams& fdc = {});
   // From whoever moves the wafers: the TMC (W5).
   void setWaferInside(bool inside) noexcept { ctx_.waferInside = inside; }
+  // Another gate to the transfer module is open (PLC-IL-09). A PM knows only its own gate.
+  void setOtherTmGateOpen(bool open) noexcept { ctx_.otherTmGateOpen = open; }
   // Every 10 ms, after TagService::poll().
   void tick(int dtMs);
   [[nodiscard]] PmSnapshot snapshot() const;

@@ -33,3 +33,40 @@ PM1.Pressure.Gain2.Ki,D,2040,REAL32,%/(Torr s),W,압력 제어 게인 표 2번�
 PM1.Pressure.Gain3.Torr,D,2042,REAL32,Torr,W,압력 제어 게인 표 3번째 점의 압력. 표는 압력이 커지는 순서
 PM1.Pressure.Gain3.Kp,D,2044,REAL32,%/Torr,W,압력 제어 게인 표 3번째 점의 P 게인
 PM1.Pressure.Gain3.Ki,D,2046,REAL32,%/(Torr s),W,압력 제어 게인 표 3번째 점의 I 게인
+ATM.R.Position,D,1300,REAL32,mm,R,대기 로봇 팔 신축 위치
+ATM.R.Target,D,2200,REAL32,mm,W,대기 로봇 팔 신축 목표 위치
+ATM.Theta.Position,D,1302,REAL32,deg,R,대기 로봇 회전 위치
+ATM.Theta.Target,D,2202,REAL32,deg,W,대기 로봇 회전 목표 위치
+ATM.Z.Position,D,1304,REAL32,mm,R,대기 로봇 상하 위치
+ATM.Z.Target,D,2204,REAL32,mm,W,대기 로봇 상하 목표 위치
+ATM.Wafer.Present,X,40,BIT,-,R,대기 로봇 팔의 웨이퍼 감지
+ATM.Motion.Timeout,X,41,BIT,-,R,대기 로봇이 3초 안에 목표 위치에 도달하지 못함
+VTM.R.Position,D,1310,REAL32,mm,R,진공 로봇 팔 신축 위치
+VTM.R.Target,D,2210,REAL32,mm,W,진공 로봇 팔 신축 목표 위치
+VTM.Theta.Position,D,1312,REAL32,deg,R,진공 로봇 회전 위치
+VTM.Theta.Target,D,2212,REAL32,deg,W,진공 로봇 회전 목표 위치
+VTM.Z.Position,D,1314,REAL32,mm,R,진공 로봇 상하 위치
+VTM.Z.Target,D,2214,REAL32,mm,W,진공 로봇 상하 목표 위치
+VTM.Wafer.Present,X,42,BIT,-,R,진공 로봇 팔의 웨이퍼 감지
+VTM.Motion.Timeout,X,43,BIT,-,R,진공 로봇이 3초 안에 목표 위치에 도달하지 못함
+LLA.Pressure,D,1320,REAL32,Torr,R,로드락 A 압력
+LLA.Door.Closed,X,50,BIT,-,R,로드락 A 대기 쪽 도어 닫힘 센서
+LLA.Gate.Closed,X,51,BIT,-,R,로드락 A 진공 쪽 게이트 닫힘 센서
+LLA.Wafer.Present,X,52,BIT,-,R,로드락 A 웨이퍼 감지
+LLA.Door.Open,M,200,BIT,-,W,로드락 A 대기 쪽 도어 열기
+LLA.Gate.Open,M,201,BIT,-,W,로드락 A 진공 쪽 게이트 열기
+LLA.Valve.Rough.Open,M,202,BIT,-,W,로드락 A 러핑 밸브 열기
+LLA.Valve.SoftPump.Open,M,203,BIT,-,W,로드락 A 소프트 펌프 밸브 열기
+LLA.Valve.Vent.Open,M,204,BIT,-,W,로드락 A 벤트 밸브 열기
+LLB.Pressure,D,1322,REAL32,Torr,R,로드락 B 압력
+LLB.Door.Closed,X,60,BIT,-,R,로드락 B 대기 쪽 도어 닫힘 센서
+LLB.Gate.Closed,X,61,BIT,-,R,로드락 B 진공 쪽 게이트 닫힘 센서
+LLB.Wafer.Present,X,62,BIT,-,R,로드락 B 웨이퍼 감지
+LLB.Door.Open,M,210,BIT,-,W,로드락 B 대기 쪽 도어 열기
+LLB.Gate.Open,M,211,BIT,-,W,로드락 B 진공 쪽 게이트 열기
+LLB.Valve.Rough.Open,M,212,BIT,-,W,로드락 B 러핑 밸브 열기
+LLB.Valve.SoftPump.Open,M,213,BIT,-,W,로드락 B 소프트 펌프 밸브 열기
+LLB.Valve.Vent.Open,M,214,BIT,-,W,로드락 B 벤트 밸브 열기
+LP.SlotMap.1,D,1330,INT16,-,R,로드포트 1~13번 슬롯의 웨이퍼. 1번이 가장 낮은 비트
+LP.SlotMap.2,D,1331,INT16,-,R,로드포트 14~25번 슬롯의 웨이퍼. 14번이 가장 낮은 비트
+PM1.Wafer.Present,X,21,BIT,-,R,챔버의 웨이퍼 감지

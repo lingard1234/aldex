@@ -66,7 +66,6 @@ void PMCController::tick(int dtMs) {
   ctx_.heaterC = tags_.value(heaterPv_);
   ctx_.chamberTorr = tags_.value(pressure_);
   ctx_.gateOpen = tags_.value(gateClosed_) == 0.0;
-  // waferInside stays false until the TMC places wafers (W5), so RUN is rejected with NO_WAFER.
   ctx_.cyclesDone = executor_.cyclesDone();
   ctx_.pulsesStopped = executor_.failed();
   ctx_.leakPresent = leaking();

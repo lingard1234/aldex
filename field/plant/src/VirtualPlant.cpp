@@ -13,12 +13,15 @@ VirtualPlant::VirtualPlant(const PlantParams& params, std::uint64_t seed, FaultI
     : faults_(std::move(faults)),
       heater_(params.heater, seed),
       throttle_(params.chamber.throttleStrokeMs),
-      chamber_(params.chamber, seed) {
+      chamber_(params.chamber, seed),
+      transfer_(params.transfer, seed) {
   publish();
 }
 
 void VirtualPlant::step() noexcept {
   const ModuleFaults faults = faults_.at(Module::Pm1, timeNs_);
+  transfer_.step(in_.transfer, {faults_.at(Module::Efem, timeNs_).robotTimeout,
+                                faults_.at(Module::Vtm, timeNs_).robotTimeout});
   timeNs_ = nextTimeNs(timeNs_);
   heater_.step({.output = in_.heaterOn ? in_.heaterDuty : 0.0}, faults.heater);
   chamber_.step({.mfcSetSccm = in_.mfcSetSccm,
@@ -38,6 +41,7 @@ void VirtualPlant::publish() noexcept {
   out_.throttlePct = throttle_.positionPct();
   out_.gateClosed = !in_.gateOpen;
   out_.aldClosed = {!chamber_.aldValve(0).isOpen(), !chamber_.aldValve(1).isOpen()};
+  out_.transfer = transfer_.read();
 }
 
 }  // namespace aldex::plant

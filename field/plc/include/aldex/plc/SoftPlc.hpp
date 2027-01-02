@@ -1,6 +1,6 @@
 #pragma once
 // Soft PLC, one 1 ms scan at a time (PLC-01): copy all inputs, run the logic, write all outputs.
-// Only PM1 is wired. The interlocks already know the whole tool.
+// PM1, the robots and the load locks are wired. The interlocks already know the whole tool.
 
 #include <array>
 
@@ -11,6 +11,7 @@
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/plc/PressureControl.hpp"
 #include "aldex/plc/PulseSequencer.hpp"
+#include "aldex/plc/TransferIo.hpp"
 
 namespace aldex::plc {
 
@@ -75,6 +76,7 @@ private:
   const common::IoTag& pressureSv_;
   std::array<GainTags, PressureControl::kGainPoints> pressureGains_;
 
+  TransferIo transfer_;
   InterlockInputs in_;
   PulseSequencer sequencer_;
   HeaterControl heater_;

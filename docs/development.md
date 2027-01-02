@@ -47,11 +47,12 @@ ctest --test-dir build -R Acceptance --output-on-failure
 | `module.plant_params` | 가상 장비의 물리 값([`pm_v1.yaml`](../field/plant/pm_v1.yaml)). 설정 파일 기준 경로 |
 | `module.recipe` | 쓸 레시피 이름. `fast_simulation`이나 `reference_ald`. 그 레시피에 PM1의 골든(`golden_dp_torr`, 정상 펄스의 압력 상승)이 있으면 빠진 펄스를 감지하고, 없으면 경고를 남기고 감지하지 않는다 |
 | `module.interlocks` | 하드 인터락 표([`interlocks.yaml`](../field/plc/interlocks.yaml)). 설정 파일 기준 경로. 표를 못 읽거나 CRC가 다르면 Module은 켜지지만 게이트, ALD 밸브, 히터가 모두 꺼진 채로 있다 |
+| `module.robot_params` | 로봇과 로드락 모델의 값과 티칭 위치([`robot_v1.yaml`](../field/plant/robot_v1.yaml)). 설정 파일 기준 경로 |
 | `module.command_port`, `module.state_port` | Module이 여는 포트. CTC도 이 값으로 연결 |
 | `module.state_period_ms` | Module이 CTC로 상태를 보내는 주기 (명세 100 ms). 시뮬레이션 시간 기준이라 10배속이면 실제로는 10 ms마다 보낸다 |
 | `module.time_mode` | `virtual`은 가상 시간. `realtime`은 플랜트와 PLC가 각자 스레드에서 OS 시계를 따른다. 주기를 재는 용도라 결과가 실행마다 다르고, Ctrl+C로 끝내면 스캔 통계를 출력한다 |
 | `module.speed` | 배속. 1, 10, 100 중 하나. 컴퓨터가 못 따라가면 그보다 느리게 돈다. `realtime`에서 1이 아니면 경고를 남기고 1배로 바꾼다 |
-| `module.seed` | 난수의 시작값. 로그 첫 줄에 모드, 배속과 함께 남는다. 센서 노이즈, 밸브 지연, MFC 오차, 랜덤 고장이 이 값으로 정해진다 |
+| `module.seed` | 난수의 시작값. 로그 첫 줄에 모드, 배속과 함께 남는다. 센서 노이즈, 밸브 지연, MFC 오차, 랜덤 고장, 웨이퍼 미끄러짐이 이 값으로 정해진다 |
 | `ctc.mmi_port` | CTC가 여는 포트. MMI도 이 값으로 연결 |
 | `ctc.mmi_state_period_ms` | CTC가 MMI로 상태를 보내는 주기 (명세 100 ms) |
 | `ctc.module_retry_ms`, `mmi.ctc_retry_ms` | 끊겼을 때 다시 연결하는 간격 |
