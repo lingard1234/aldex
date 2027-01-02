@@ -1,0 +1,29 @@
+# 로봇과 로드락 모델의 파라미터 v1. 값의 출처는 field/README.md에 있다.
+# 키가 빠졌거나 값이 잘못되면 읽지 않는다. 길이는 mm, 각도는 deg.
+axes:
+  # friction_per_s: 속도에 비례하는 마찰. tolerance: 도착으로 보는 오차
+  r: { max_speed: 1000, max_accel: 1500, friction_per_s: 0.2, resolution: 0.01, tolerance: 0.05 }
+  theta: { max_speed: 120, max_accel: 300, friction_per_s: 0.2, resolution: 0.001, tolerance: 0.005 }
+  z: { max_speed: 200, max_accel: 1000, friction_per_s: 0.2, resolution: 0.01, tolerance: 0.05 }
+motion_timeout_ms: 3000
+slip:
+  limit_m_per_s2: 2.5 # 웨이퍼를 든 팔의 수평 가속도가 이보다 크면 미끄러질 수 있다
+  rate_per_s: 10 # 한계의 2배일 때 1초에 평균 10번꼴
+  blade_radius_mm: 250 # 팔을 접었을 때 회전축에서 웨이퍼까지
+stations:
+  # theta_deg: 방향, extend_mm: 팔을 뻗는 길이, low_z_mm: 웨이퍼 아래 높이, lift_mm: 들어 올리는 높이
+  ATM:
+    LP: { theta_deg: 0, extend_mm: 700, low_z_mm: 10, lift_mm: 6 } # 1번 슬롯
+    LLA: { theta_deg: 90, extend_mm: 700, low_z_mm: 50, lift_mm: 10 }
+    LLB: { theta_deg: 120, extend_mm: 700, low_z_mm: 50, lift_mm: 10 }
+  VTM:
+    LLA: { theta_deg: 0, extend_mm: 700, low_z_mm: 10, lift_mm: 10 }
+    LLB: { theta_deg: 60, extend_mm: 700, low_z_mm: 10, lift_mm: 10 }
+    PM1: { theta_deg: 120, extend_mm: 800, low_z_mm: 10, lift_mm: 10 }
+load_port:
+  slot_pitch_mm: 10
+  wafers: 25 # 시작할 때 1번 슬롯부터 들어 있는 웨이퍼 수
+load_locks:
+  # 압력이 목표까지의 차이를 1/e로 줄이는 시간
+  LLA: { pump_tau_ms: 1340, soft_pump_tau_ms: 4000, vent_tau_ms: 2000 }
+  LLB: { pump_tau_ms: 1450, soft_pump_tau_ms: 4300, vent_tau_ms: 2000 }

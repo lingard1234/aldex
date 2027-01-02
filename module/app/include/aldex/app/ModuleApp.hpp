@@ -1,12 +1,14 @@
 #pragma once
-// Plant, Soft PLC and PM1 wired together. In virtual mode there is no clock: the caller decides how
-// fast tick() is called, so tests run without waiting and give the same result every time. In
-// realtime mode plant and PLC follow the clock on their own, and the caller has to pace tick().
+// Plant, Soft PLC, PM1 and the TMC wired together. In virtual mode there is no clock: the caller
+// decides how fast tick() is called, so tests run without waiting and give the same result every
+// time. In realtime mode plant and PLC follow the clock on their own, and the caller has to pace
+// tick().
 
 #include <cstdint>
 #include <mutex>
 #include <optional>
 #include <ostream>
+#include <string_view>
 
 #include "aldex/common/IoMap.hpp"
 #include "aldex/common/SimDriver.hpp"
@@ -19,6 +21,7 @@
 #include "aldex/pmc/PMCController.hpp"
 #include "aldex/pmc/Recipe.hpp"
 #include "aldex/pmc/TagService.hpp"
+#include "aldex/tmc/TmcController.hpp"
 
 namespace aldex::app {
 
@@ -41,9 +44,14 @@ public:
     return pm1_.loadRecipe(recipe, fdc);
   }
 
-  // 10 ms: 10 PLC scans with 10 plant steps each, then one PMC tick. In realtime the field runs by
-  // itself and this waits for the next scan, up to 1 ms if the PLC is on time.
+  // 10 ms: 10 PLC scans with 10 plant steps each, then one TMC and one PMC tick. In realtime the
+  // field runs by itself and this waits for the next scan, up to 1 ms if the PLC is on time.
   void tick();
+
+  // What the robots and load locks finished, or which alarm stopped them, in the last tick.
+  [[nodiscard]] const tmc::TmcController::Events& transferEvents() const noexcept {
+    return transferEvents_;
+  }
 
   // Realtime only: ends the threads and returns how well the scans kept their period. The app must
   // not tick after that.
@@ -62,12 +70,15 @@ public:
 
 private:
   [[nodiscard]] ipc::ReplyMsg run(const ipc::CommandMsg& msg);
+  [[nodiscard]] ipc::ReplyMsg runChamber(std::string_view command);
 
   std::mutex plcLock_;  // never contended in virtual mode
   plc::VirtualField field_;
   common::SimDriver driver_;
   pmc::TagService tags_;
   pmc::PMCController pm1_;
+  tmc::TmcController tmc_;
+  tmc::TmcController::Events transferEvents_;
   std::uint32_t loggedAlarmId_ = 0;
   std::optional<plc::RealtimeLoop> realtime_;  // last: its threads end before the rest goes away
 };

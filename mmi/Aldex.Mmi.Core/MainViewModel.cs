@@ -42,10 +42,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string HeaterText => Format(Pm1?.HeaterC, "F1", "°C");
     public string PressureText => Format(Pm1?.ChamberTorr, "F3", "Torr");
 
-    public async Task SendAsync(string command)
+    public Task SendAsync(string command) => SendToAsync("PM1", command);
+
+    /// <summary>Robots and load locks, e.g. "MOVE LP1 LLA". By hand until the CTC schedules them.</summary>
+    public Task SendTmcAsync(string command) => SendToAsync("TMC", command);
+
+    private async Task SendToAsync(string module, string command)
     {
         // The accepted / rejected text arrives through ReplyReceived.
-        if (await _ctc.SendAsync("PM1", command) is null) Update(() => LastReply = "NOT SENT: CTC DISCONNECTED");
+        if (await _ctc.SendAsync(module, command) is null) Update(() => LastReply = "NOT SENT: CTC DISCONNECTED");
     }
 
     private void Show(IReadOnlyList<ModuleStatus> modules) => Update(() =>
