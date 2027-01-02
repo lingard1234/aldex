@@ -29,6 +29,7 @@ void VirtualPlant::step() noexcept {
                  .throttlePct = in_.throttlePct,
                  .pumpOn = true},
                 faults.chamber);
+  out_.heaterOk = !faults.heater.heaterOpen;
   publish();
 }
 

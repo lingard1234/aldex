@@ -28,6 +28,7 @@ PMCController::PMCController(std::string module, TagService& tags)
       tags_(tags),
       heaterPv_(module_ + ".Heater.TempPV"),
       heaterSv_(module_ + ".Heater.TempSV"),
+      heaterOk_(module_ + ".Heater.Ok"),
       pressure_(module_ + ".Chamber.Pressure"),
       gateClosed_(module_ + ".Gate.Closed"),
       mfcA_(module_ + ".MFC.A.FlowSV"),
@@ -71,6 +72,8 @@ CmdResult PMCController::handle(Cmd c) {
 void PMCController::tick(int dtMs) {
   nowMs_ += dtMs;
   ctx_.heaterC = tags_.value(heaterPv_);
+  ctx_.heaterFault = tags_.value(heaterOk_) == 0.0;
+  ctx_.faultActive = ctx_.heaterFault;  // no other fault has a signal yet
   ctx_.chamberTorr = tags_.value(pressure_);
   ctx_.gateOpen = tags_.value(gateClosed_) == 0.0;
   ctx_.cyclesDone = executor_.cyclesDone();

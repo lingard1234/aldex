@@ -1,6 +1,7 @@
 Tag,Area,Addr,Type,Scale,Dir,설명
 PM1.Heater.TempPV,D,1000,INT16,0.1 ℃,R,히터 온도 측정값
 PM1.Heater.TempSV,D,2000,INT16,0.1 ℃,W,히터 온도 설정값
+PM1.Heater.Ok,X,22,BIT,-,R,히터 선 정상 (HTR_OK). 0이면 히터 단선
 PM1.Chamber.Pressure,D,1010,REAL32,Torr,R,챔버 압력
 PM1.Gate.Closed,X,20,BIT,-,R,게이트 닫힘 센서
 PM1.Valve.ALD1.Open,M,100,BIT,-,W,ALD 밸브 1 열기

@@ -12,6 +12,7 @@ namespace aldex::plc {
 SoftPlc::SoftPlc(const common::IoMap& map, InterlockTable interlocks)
     : heaterPv_(map.at("PM1.Heater.TempPV")),
       heaterSv_(map.at("PM1.Heater.TempSV")),
+      heaterOk_(map.at("PM1.Heater.Ok")),
       pressure_(map.at("PM1.Chamber.Pressure")),
       gateClosed_(map.at("PM1.Gate.Closed")),
       gateOpen_(map.at("PM1.Gate.Open")),
@@ -59,11 +60,13 @@ void SoftPlc::readInputs(const plant::PlantOutputs& in) {
   in_.analog[at(Analog::Pm1Torr)] = in.chamberTorr;
   in_.analog[at(Analog::Pm1HeaterC)] =
       in.heaterSensorBreak ? std::numeric_limits<double>::quiet_NaN() : in.heaterC;
+  in_.ok[at(Digital::Pm1HeaterOk)] = in.heaterOk;
 
   transfer_.read(in.transfer, memory_, in_);
 
   // For the PC. A value the register cannot hold leaves the old one, the interlocks use in_.
   (void)common::storeTag(memory_, heaterPv_, in.heaterC);
+  (void)common::storeTag(memory_, heaterOk_, in.heaterOk ? 1.0 : 0.0);
   (void)common::storeTag(memory_, pressure_, in.chamberTorr);
   (void)common::storeTag(memory_, gateClosed_, in.gateClosed ? 1.0 : 0.0);
 }

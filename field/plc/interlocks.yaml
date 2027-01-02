@@ -1,8 +1,9 @@
-crc32: 0x18E5C6A7
+crc32: 0x78BCFAA8
 # 하드 인터락 표 (PMC 상태 머신 명세서 5.1). output은 적힌 조건이 모두 맞을 때만 켤 수 있다.
 #   closed: 적힌 출력이 닫혀 있고 열라는 명령도 없음
 #   below: 측정값 < 숫자
 #   not_above: 측정값 <= 다른 측정값
+#   ok: 정상 신호가 켜져 있음
 # 고치면 첫 줄의 crc32도 바꿔야 한다. 다르면 PLC가 위험한 출력을 모두 끈 채 돌고, 맞는 값은 오류 메시지에 나온다.
 rules:
   # PLC-IL-02 로드락의 대기 쪽 도어와 진공 쪽 게이트를 함께 열지 않는다
@@ -37,7 +38,7 @@ rules:
   - { id: 9, output: PM3.Gate, closed: [PM1.Gate, PM2.Gate, LLA.Gate, LLB.Gate] }
   - { id: 9, output: LLA.Gate, closed: [PM1.Gate, PM2.Gate, PM3.Gate, LLB.Gate] }
   - { id: 9, output: LLB.Gate, closed: [PM1.Gate, PM2.Gate, PM3.Gate, LLA.Gate] }
-  # PLC-IL-11 히터는 센서가 정상이고 450 ℃보다 낮을 때만 (HTR_OK). 끊어진 센서의 값은 NaN이라 비교가 실패한다
-  - { id: 11, output: PM1.Heater, below: { PM1.HeaterTemp: 450 } }
-  - { id: 11, output: PM2.Heater, below: { PM2.HeaterTemp: 450 } }
-  - { id: 11, output: PM3.Heater, below: { PM3.HeaterTemp: 450 } }
+  # PLC-IL-11 히터는 히터 선이 정상(HTR_OK)이고 450 ℃보다 낮을 때만. 끊어진 센서의 값은 NaN이라 비교가 실패한다
+  - { id: 11, output: PM1.Heater, ok: PM1.HeaterOk, below: { PM1.HeaterTemp: 450 } }
+  - { id: 11, output: PM2.Heater, ok: PM2.HeaterOk, below: { PM2.HeaterTemp: 450 } }
+  - { id: 11, output: PM3.Heater, ok: PM3.HeaterOk, below: { PM3.HeaterTemp: 450 } }

@@ -31,6 +31,7 @@ protected:
     pm_ = std::make_unique<PMCController>("PM1", *tags_);
     ASSERT_TRUE(pm_->loadRecipe(convertRecipe({}).recipe, {.goldenTorr = {0.314, 0.261}}));
     plc("PM1.Heater.TempPV", 300.0);
+    plc("PM1.Heater.Ok", 1.0);
     plc("PM1.Gate.Closed", 1.0);
     plc("PM1.Chamber.Pressure", 0.02);
   }
@@ -288,4 +289,30 @@ TEST_F(PmcAlarm, RecipeWithoutAGoldenIsNotJudged) {
   }
   EXPECT_EQ(state(), PMState::Ald);
   EXPECT_TRUE(pm_->alarms().records().empty());
+}
+
+// Spec 4.3, PM-TC-02: HTR_OK = 0 and below 295 C.
+TEST_F(PmcAlarm, BrokenHeaterWireKeepsThePmDisabledUntilItIsRepaired) {
+  tick();
+  plc("PM1.Heater.Ok", 0.0);
+  tick(1'000);
+  EXPECT_EQ(state(), PMState::Idle);  // still hot
+  EXPECT_TRUE(pm_->alarms().records().empty());
+  plc("PM1.Heater.TempPV", 294.9);
+  tick();
+  EXPECT_EQ(state(), PMState::Disabled);
+  const auto& records = pm_->alarms().records();
+  ASSERT_EQ(records.size(), 1U);
+  EXPECT_EQ(records[0].code, Alarm::HeaterDeviation);
+  EXPECT_NEAR(records[0].detail.value, 294.9, 1e-3);
+  EXPECT_EQ(records[0].detail.limit, 295.0);
+
+  EXPECT_EQ(pm_->ackAlarm(records[0].id, "kim"), AlarmReply::Ok);
+  EXPECT_EQ(pm_->clearAlarm(records[0].id, "kim"), AlarmReply::CauseRemains);
+  EXPECT_EQ(pm_->handle(Cmd::Enable).reason, Reason::FaultActive);
+  EXPECT_EQ(pm_->handle(Cmd::StartPm).reason, Reason::FaultActive);
+  plc("PM1.Heater.Ok", 1.0);
+  tick();
+  EXPECT_EQ(pm_->clearAlarm(records[0].id, "kim"), AlarmReply::Ok);
+  EXPECT_TRUE(pm_->handle(Cmd::Enable).accepted);
 }

@@ -31,6 +31,7 @@ struct PlantInputs {        // written by the PLC
 struct PlantOutputs {  // read by the PLC
   double heaterC = 25.0;
   bool heaterSensorBreak = false;
+  bool heaterOk = true;  // HTR_OK: the heater wire is whole. Says nothing about the sensor
   double chamberTorr = 0.02;
   double tmTorr = 0.10;  // transfer module, the value the PMC assumes too
   bool gateClosed = true;

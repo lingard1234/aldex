@@ -74,6 +74,7 @@ private:
   TagService& tags_;
   std::string heaterPv_;
   std::string heaterSv_;
+  std::string heaterOk_;
   std::string pressure_;
   std::string gateClosed_;
   std::string mfcA_;
