@@ -1,4 +1,5 @@
 // Module process. The command line is in Options.hpp.
+#include <array>
 #include <chrono>
 #include <csignal>
 #include <cstddef>
@@ -81,6 +82,9 @@ int run(std::span<const char* const> args) {
   // Opened before the run, so a path that cannot be written does not cost a whole run.
   std::ofstream labels;
   if (options.labels) {
+    const std::array inputs{options.config, options.scenario.value_or(""), config.ioMap,
+                            config.timingProfile, config.interlocks};
+    aldex::app::requireNotAnInput(*options.labels, inputs);
     labels.open(*options.labels);
     if (!labels) throw std::runtime_error("cannot write " + options.labels->string());
   }

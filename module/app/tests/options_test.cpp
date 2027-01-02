@@ -1,7 +1,10 @@
 #include "aldex/app/Options.hpp"
 
 #include <gtest/gtest.h>
+#include <unistd.h>
 
+#include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -56,4 +59,24 @@ TEST(Options, MistakesAreRefused) {
   EXPECT_NE(errorOf({"--scenario", ALDEX_FAULT_SCENARIO_YAML}).find("--labels"), std::string::npos);
   // A healthy run may have an empty one.
   EXPECT_EQ(errorOf({"--labels", "labels.csv"}), "");
+}
+
+TEST(Options, LabelsNeverOverwriteAnInput) {
+  namespace fs = std::filesystem;
+  const fs::path dir =
+      fs::path(::testing::TempDir()) / ("aldex_options_" + std::to_string(::getpid()));
+  fs::create_directory(dir);
+  const std::vector<fs::path> inputs{dir / "config.yml", dir / "scenario.yaml"};
+  for (const fs::path& input : inputs) std::ofstream(input) << "x";
+  fs::create_symlink(inputs[1], dir / "symlink");
+  fs::create_hard_link(inputs[1], dir / "hardlink");
+  std::ofstream(dir / "old.csv") << "x";
+
+  using aldex::app::requireNotAnInput;
+  for (const char* name : {"config.yml", "scenario.yaml", "symlink", "hardlink"}) {
+    EXPECT_THROW(requireNotAnInput(dir / name, inputs), std::runtime_error) << name;
+  }
+  EXPECT_NO_THROW(requireNotAnInput(dir / "new.csv", inputs));
+  EXPECT_NO_THROW(requireNotAnInput(dir / "old.csv", inputs));
+  fs::remove_all(dir);
 }
