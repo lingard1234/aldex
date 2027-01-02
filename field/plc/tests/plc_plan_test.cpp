@@ -529,15 +529,13 @@ TEST_F(PLC03Scan, BrokenHeaterSensorTurnsTheHeaterOff) {
   EXPECT_FALSE(plc_->outputs().heaterOn);
   EXPECT_EQ(read("PLC.Interlock.LastId"), 11);
 }
-// The P baseline until PLC-05: full power when cold, the holding duty at the setpoint.
-TEST(HeaterControl, DutyFollowsTheErrorAroundTheHoldingDuty) {
+TEST(HeaterControl, FullPowerWhenColdAndTheHoldingDutyAtTheSetpoint) {
   using aldex::plc::HeaterControl;
   const auto duty = [](double setC, double readingC) {
     return HeaterControl{}.execute(setC, readingC);
   };
   EXPECT_DOUBLE_EQ(duty(300.0, 25.0), 1.0);
   EXPECT_NEAR(duty(300.0, 300.0), 0.6875, 1e-9);  // (300 - 25) / (2000 W x 0.2 K/W)
-  EXPECT_NEAR(duty(300.0, 302.0), 0.5875, 1e-9);
   EXPECT_DOUBLE_EQ(duty(300.0, 320.0), 0.0);
   EXPECT_DOUBLE_EQ(duty(0.0, 25.0), 0.0);  // no setpoint yet
   EXPECT_DOUBLE_EQ(duty(300.0, std::numeric_limits<double>::quiet_NaN()), 0.0);

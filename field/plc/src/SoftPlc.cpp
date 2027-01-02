@@ -81,8 +81,10 @@ PulseSequencer::In SoftPlc::pulseInputs() const {
 
 void SoftPlc::execute() {
   std::uint16_t valves = sequencer_.execute(pulseInputs());
-  const double duty =
-      heater_.execute(common::loadTag(memory_, heaterSv_), in_.analog[at(Analog::Pm1HeaterC)]);
+  // The interlocks come last in a scan, so this is their answer from the scan before.
+  const bool heaterCutOff = interlocks_.blockedBy(Output::Pm1Heater) != 0;
+  const double duty = heater_.execute(common::loadTag(memory_, heaterSv_),
+                                      in_.analog[at(Analog::Pm1HeaterC)], heaterCutOff);
 
   // The PC may move an ALD valve by hand only when no table owns it, and not after a run that
   // failed.

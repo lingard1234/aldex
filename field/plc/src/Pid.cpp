@@ -1,0 +1,76 @@
+#include "aldex/plc/Pid.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <stdexcept>
+#include <utility>
+
+namespace aldex::plc {
+
+Pid::Pid(PidParams params) : p_(std::move(params)) {
+  bool ok = !p_.gains.empty() && std::isfinite(p_.periodS) && p_.periodS > 0.0 &&
+            std::isfinite(p_.filterS) && p_.filterS >= 0.0 && std::isfinite(p_.outMin) &&
+            std::isfinite(p_.outMax) && p_.outMin < p_.outMax;
+  for (std::size_t i = 0; i < p_.gains.size(); ++i) {
+    const auto& [pv, g] = p_.gains[i];
+    ok = ok && std::isfinite(pv) && std::isfinite(g.kp) && std::isfinite(g.ki) &&
+         std::isfinite(g.kd) && (i == 0 || p_.gains[i - 1].pv < pv);
+  }
+  if (!ok) throw std::invalid_argument("unusable PID parameters");
+}
+
+PidGains Pid::gainsAt(double pv) const noexcept {
+  if (pv <= p_.gains.front().pv) return p_.gains.front().gains;
+  for (std::size_t i = 1; i < p_.gains.size(); ++i) {
+    const PidGainPoint& a = p_.gains[i - 1];
+    const PidGainPoint& b = p_.gains[i];
+    if (pv > b.pv) continue;
+    const double t = (pv - a.pv) / (b.pv - a.pv);
+    return {.kp = std::lerp(a.gains.kp, b.gains.kp, t),
+            .ki = std::lerp(a.gains.ki, b.gains.ki, t),
+            .kd = std::lerp(a.gains.kd, b.gains.kd, t)};
+  }
+  return p_.gains.back().gains;
+}
+
+PidOut Pid::execute(const PidIn& in) noexcept {
+  if (!std::isfinite(in.setpoint) || !std::isfinite(in.pv) || !std::isfinite(in.feedforward) ||
+      (in.manual && !std::isfinite(in.manualOut))) {
+    reset();
+    return {.fault = true};
+  }
+  const PidGains g = gainsAt(in.pv);
+  State next{.hasPv = true,
+             .pv = in.pv,
+             .error = in.setpoint - in.pv,
+             .feedforward = in.feedforward,
+             .integral = state_.integral};
+  // On the PV and not on the error, so a new setpoint gives no kick.
+  const double rate = state_.hasPv ? (in.pv - state_.pv) / p_.periodS : 0.0;
+  next.ratePerS =
+      state_.ratePerS + (rate - state_.ratePerS) * p_.periodS / (p_.filterS + p_.periodS);
+
+  if (in.manual) {
+    next.sum = std::clamp(in.manualOut, p_.outMin, p_.outMax);
+    // What the integral would have to hold to give this output by itself.
+    next.integral = next.sum - g.kp * next.error + g.kd * next.ratePerS - next.feedforward;
+  } else {
+    next.sum = state_.sum + g.kp * (next.error - state_.error) -
+               g.kd * (next.ratePerS - state_.ratePerS) + (next.feedforward - state_.feedforward);
+    // Anti-windup: at a limit the integral may only lead back.
+    const double step = g.ki * p_.periodS * next.error;
+    const bool windsUp =
+        (next.sum >= p_.outMax && step > 0.0) || (next.sum <= p_.outMin && step < 0.0);
+    if (!windsUp) {
+      next.sum += step;
+      next.integral += step;
+    }
+  }
+  state_ = next;
+  return {.out = std::clamp(next.sum, p_.outMin, p_.outMax),
+          .error = next.error,
+          .integral = next.integral};
+}
+
+}  // namespace aldex::plc
