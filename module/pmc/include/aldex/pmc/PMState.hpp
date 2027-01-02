@@ -43,8 +43,8 @@ enum class Reason {
   Il09OtherGate,
 };
 
-// Alarms raised by the state machine itself (spec 4.3). Pulse-level FDC warnings belong to
-// FdcMonitor (W4); ACK / CLEAR belong to AlarmManager (W4).
+// Alarm codes of a PM (spec 4.3). PMStateMachine raises those up to PulsesStopped, FdcMonitor the
+// warnings after it. ACK and CLEAR belong to AlarmManager.
 enum class Alarm {
   None,
   HeaterDeviation,    // PM-TC-02
@@ -57,6 +57,10 @@ enum class Alarm {
   CleanRequired,      // PM-CLN-01 (warning)
   UnloadWaitTooLong,  // WT-01 (warning)
   PulsesStopped,      // PM-PLS-01, not in the spec yet (docs/test-plan.md)
+  MissingPulseOnce,   // FDC-MP-00 (warning)
+  PulseDeviation,     // FDC-PK-01 (warning)
+  TvLockHigh,         // FDC-TV-01 (warning)
+  TvLockTrend,        // FDC-TV-02 (warning)
 };
 
 // Throttle valve mode.
