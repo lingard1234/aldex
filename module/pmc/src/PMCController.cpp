@@ -5,6 +5,23 @@
 #include <utility>
 
 namespace aldex::pmc {
+namespace {
+
+constexpr double kFullOpenPct = 100.0;
+constexpr double kMaxN2Sccm = 200.0;  // spec 2.1
+
+double throttlePct(TvMode mode, double processPct) noexcept {
+  switch (mode) {
+    case TvMode::Open: return kFullOpenPct;
+    case TvMode::PressureControl:
+    case TvMode::PositionHold: return processPct;
+    case TvMode::Vent:  // the plant has no vent gas: the chamber stays under vacuum
+    case TvMode::Isolated: return 0.0;
+  }
+  return kFullOpenPct;
+}
+
+}  // namespace
 
 PMCController::PMCController(std::string module, TagService& tags)
     : module_(std::move(module)),
@@ -13,12 +30,21 @@ PMCController::PMCController(std::string module, TagService& tags)
       heaterSv_(module_ + ".Heater.TempSV"),
       pressure_(module_ + ".Chamber.Pressure"),
       gateClosed_(module_ + ".Gate.Closed"),
+      mfcA_(module_ + ".MFC.A.FlowSV"),
+      mfcB_(module_ + ".MFC.B.FlowSV"),
+      throttle_(module_ + ".Throttle.PositionSV"),
       executor_(module_, tags_),
       alarms_([this](const AlarmRecord&) { return causeGone(); }) {
   // Retrying every tick would never help, so refuse to start.
-  if (!tags_.fits(heaterSv_, ctx_.heaterSetC)) {
-    throw std::invalid_argument(heaterSv_ + " cannot hold the setpoint: check its scale");
-  }
+  const auto require = [this](const std::string& tag, double value) {
+    if (!tags_.fits(tag, value)) {
+      throw std::invalid_argument(tag + " cannot hold the setpoint: check its scale");
+    }
+  };
+  require(heaterSv_, ctx_.heaterSetC);
+  require(mfcA_, kMaxN2Sccm);
+  require(mfcB_, kMaxN2Sccm);
+  require(throttle_, kFullOpenPct);
   executor_.load(convertRecipe({}).recipe.table);
 }
 
@@ -59,9 +85,16 @@ void PMCController::tick(int dtMs) {
   if (alarm != Alarm::None) raise(alarm, detailOf(alarm));
   if (machine_.state() != before) onStateChange(before);
   runPulses(before);
+  writeSetpoints();
+}
 
-  // Rewritten every tick, so a lost write is repaired 10 ms later.
+// Rewritten every tick, so a lost write is repaired 10 ms later.
+void PMCController::writeSetpoints() {
+  const Outputs out = machine_.outputs();
   (void)tags_.write(heaterSv_, ctx_.heaterSetC);
+  (void)tags_.write(mfcA_, out.n2Sccm);
+  (void)tags_.write(mfcB_, out.n2Sccm);
+  (void)tags_.write(throttle_, throttlePct(out.tv, params_.processThrottlePct));
 }
 
 void PMCController::samplePulses() {

@@ -35,8 +35,10 @@ protected:
     std::ifstream csv(ALDEX_IO_MAP_CSV);
     io_ = common::loadIoMap(csv);
     ASSERT_TRUE(io_.ok()) << io_.errors.front();
-    field_ =
-        std::make_unique<plc::VirtualField>(io_.map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML));
+    field_ = std::make_unique<plc::VirtualField>(
+        io_.map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML),
+        plant::VirtualPlant(plant::loadPlantParams(ALDEX_PM_PARAMS_YAML, ALDEX_TIMING_PROFILE_YAML),
+                            42));
     driver_ = std::make_unique<common::SimDriver>(field_->plc().memory(), &lock_);
     ASSERT_EQ(driver_->connect(), common::PlcStatus::Ok);
   }
@@ -78,15 +80,16 @@ TEST_F(PLT04Realtime, PlantAndPlcFollowTheClock) {
   EXPECT_LE(static_cast<std::int64_t>(report.scan.scans) * plc::ScanStats::kPeriodNs, elapsedNs);
 }
 
-// The setpoint goes PC -> PLC thread -> plant thread and comes back as the measured value.
+// The flow goes PC -> PLC thread -> plant thread and comes back as the chamber pressure.
 TEST_F(PLT04Realtime, ValuesCrossBothThreads) {
   const auto loop = start();
-  write("PM1.Heater.TempSV", 300.0);
+  write("PM1.Throttle.PositionSV", 38.0);
+  write("PM1.MFC.A.FlowSV", 200.0);
   const auto deadline = Clock::now() + 10s;
-  while (read("PM1.Heater.TempPV") != 300.0 && Clock::now() < deadline) {
+  while (read("PM1.Chamber.Pressure") < 0.1 && Clock::now() < deadline) {
     std::this_thread::sleep_for(1ms);
   }
-  EXPECT_DOUBLE_EQ(read("PM1.Heater.TempPV"), 300.0);
+  EXPECT_GE(read("PM1.Chamber.Pressure"), 0.1);
 }
 
 // PLC-04 counts scans, so a late scan moves a pulse but never drops or adds a part of it.
@@ -137,10 +140,10 @@ TEST_F(PLT04Realtime, DriverWaitsWhileTheLockIsHeld) {
 TEST_F(PLT04Realtime, WaitForScanReturnsAfterAWholeNewScan) {
   const auto loop = start();
   for (const double sv : {100.0, 200.0, 300.0}) {
-    write("PM1.Heater.TempSV", sv);
+    write("PM1.MFC.A.FlowSV", sv);
     loop->waitForScan();
     const std::scoped_lock hold(lock_);
-    EXPECT_DOUBLE_EQ(field_->plc().outputs().heaterSetC, sv);
+    EXPECT_DOUBLE_EQ(field_->plc().outputs().mfcSetSccm[0], sv);
   }
 
   std::unique_lock hold(lock_);  // stalls the PLC

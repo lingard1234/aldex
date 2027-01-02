@@ -19,8 +19,6 @@
 #include "aldex/common/PlcMemory.hpp"
 #include "aldex/common/StepTable.hpp"
 #include "aldex/common/StepTableWords.hpp"
-#include "aldex/plant/ChamberModel.hpp"
-#include "aldex/plant/HeaterModel.hpp"
 #include "aldex/plant/VirtualPlant.hpp"
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/plc/VirtualField.hpp"
@@ -44,7 +42,7 @@ protected:
   }
 
   // A field that starts two cycles of a 50 ms pulse on each valve with its first scan.
-  [[nodiscard]] std::unique_ptr<plc::VirtualField> makeField() const {
+  [[nodiscard]] std::unique_ptr<plc::VirtualField> makeField(std::uint64_t seed = 42) const {
     common::StepTable table;
     table.steps[0] = {.valves = common::kValveAld1, .durationMs = 50};
     table.steps[1] = {.valves = common::kValvePurgeA, .durationMs = 100};
@@ -54,39 +52,32 @@ protected:
     table.cycles = 2;
     table.checksum = stepTableChecksum(table);
 
-    auto field =
-        std::make_unique<plc::VirtualField>(io_.map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML));
+    auto field = std::make_unique<plc::VirtualField>(
+        io_.map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML),
+        plant::VirtualPlant(plant::loadPlantParams(ALDEX_PM_PARAMS_YAML, ALDEX_TIMING_PROFILE_YAML),
+                            seed));
     common::PlcMemory& memory = field->plc().memory();
     const auto start = static_cast<std::size_t>(io_.map.at("PM1.Pulse.Table").addr);
     std::ranges::copy(toWords(table), memory.words().subspan(start).begin());
     EXPECT_TRUE(common::storeTag(memory, io_.map.at("PM1.Heater.TempSV"), 300.0));
+    EXPECT_TRUE(common::storeTag(memory, io_.map.at("PM1.MFC.A.FlowSV"), 200.0));
+    EXPECT_TRUE(common::storeTag(memory, io_.map.at("PM1.MFC.B.FlowSV"), 200.0));
+    EXPECT_TRUE(common::storeTag(memory, io_.map.at("PM1.Throttle.PositionSV"), 38.0));
     EXPECT_TRUE(common::storeTag(memory, io_.map.at("PM1.Pulse.Start"), 1.0));
     return field;
   }
 
-  // Everything one run leaves behind, as raw bits: the valve outputs of every scan, the PLC
-  // registers at the end, and the noisy models driven by the real PLC outputs. The models are
-  // stepped here because VirtualPlant still uses placeholders without any randomness.
+  // Everything one run leaves behind, as raw bits: the plant signals and the PLC outputs of every
+  // scan, and the PLC registers at the end.
   [[nodiscard]] std::vector<std::uint64_t> record(std::uint64_t seed) const {
-    const auto field = makeField();
-    plant::HeaterModel heater(plant::loadHeaterParams(ALDEX_PM_PARAMS_YAML)[0], seed);
-    plant::ChamberModel chamber(
-        plant::loadChamberParams(ALDEX_PM_PARAMS_YAML, ALDEX_TIMING_PROFILE_YAML), seed);
+    const auto field = makeField(seed);
     std::vector<std::uint64_t> bits;
     for (int scan = 0; scan < 700; ++scan) {
       field->scan();
       const plant::PlantInputs& out = field->plc().outputs();
-      const plant::ChamberInputs gas{.mfcSetSccm = {200.0, 200.0},
-                                     .purgeOpen = out.purgeOpen,
-                                     .aldOpen = out.aldOpen,
-                                     .throttlePct = 38.0,
-                                     .pumpOn = true};
-      for (int i = 0; i < plc::VirtualField::kStepsPerScan; ++i) {
-        heater.step({.output = out.heaterOn ? 0.5 : 0.0}, {});
-        chamber.step(gas);
-      }
-      bits.push_back(std::bit_cast<std::uint64_t>(heater.sensorC()));
-      bits.push_back(std::bit_cast<std::uint64_t>(chamber.pressureTorr()));
+      bits.push_back(std::bit_cast<std::uint64_t>(field->plant().read().heaterC));
+      bits.push_back(std::bit_cast<std::uint64_t>(field->plant().read().chamberTorr));
+      bits.push_back(std::bit_cast<std::uint64_t>(out.heaterDuty));
       for (const std::size_t v : {0U, 1U}) {
         bits.push_back((out.aldOpen[v] ? 1U : 0U) | (out.purgeOpen[v] ? 2U : 0U));
       }
