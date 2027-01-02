@@ -29,8 +29,9 @@ SoftPlc::SoftPlc(const common::IoMap& map, InterlockTable interlocks)
       ald1CloseLead_(map.at("PM1.Valve.ALD1.CloseLead")),
       ald2OpenLead_(map.at("PM1.Valve.ALD2.OpenLead")),
       ald2CloseLead_(map.at("PM1.Valve.ALD2.CloseLead")),
+      transfer_(map),
       interlocks_(std::move(interlocks)) {
-  // PM2, PM3 and the load locks do not exist yet and nothing can open them. Without this their
+  // PM2 and PM3 do not exist yet and nothing can open them. Without this their
   // missing switches would keep the PM1 gate shut (IL-09). Remove each one when it is wired.
   in_.closed.fill(true);
   if (pulseTable_.area != common::IoArea::D ||
@@ -54,6 +55,8 @@ void SoftPlc::readInputs(const plant::PlantOutputs& in) {
   in_.analog[at(Analog::Pm1Torr)] = in.chamberTorr;
   in_.analog[at(Analog::Pm1HeaterC)] =
       in.heaterSensorBreak ? std::numeric_limits<double>::quiet_NaN() : in.heaterC;
+
+  transfer_.read(in.transfer, memory_, in_);
 
   // For the PC. A value the register cannot hold leaves the old one, the interlocks use in_.
   (void)common::storeTag(memory_, heaterPv_, in.heaterC);
@@ -89,6 +92,7 @@ void SoftPlc::execute() {
       (valves & common::kValveAld1) != 0 || (byHand && common::loadTag(memory_, ald1Open_) != 0.0);
   requested[at(Output::Pm1Ald2)] =
       (valves & common::kValveAld2) != 0 || (byHand && common::loadTag(memory_, ald2Open_) != 0.0);
+  transfer_.request(memory_, requested);
   requested[at(Output::Pm1Heater)] = true;  // no heater switch: the setpoint is the command
 
   // Hard interlocks. After this an output may only be turned off.
@@ -101,12 +105,12 @@ void SoftPlc::execute() {
   valves = sequencer_.confirm(
       {interlocks_.blockedBy(Output::Pm1Ald1), interlocks_.blockedBy(Output::Pm1Ald2)});
   const bool stopped = ranBefore && sequencer_.state() != PulseState::Running;
-  out_ = {
-      .heaterSetC = common::loadTag(memory_, heaterSv_),
-      .heaterOn = on[at(Output::Pm1Heater)],
-      .gateOpen = on[at(Output::Pm1Gate)],
-      .aldOpen = {on[at(Output::Pm1Ald1)] && !stopped, on[at(Output::Pm1Ald2)] && !stopped},
-      .purgeOpen = {(valves & common::kValvePurgeA) != 0, (valves & common::kValvePurgeB) != 0}};
+  out_ = {.heaterSetC = common::loadTag(memory_, heaterSv_),
+          .heaterOn = on[at(Output::Pm1Heater)],
+          .gateOpen = on[at(Output::Pm1Gate)],
+          .aldOpen = {on[at(Output::Pm1Ald1)] && !stopped, on[at(Output::Pm1Ald2)] && !stopped},
+          .purgeOpen = {(valves & common::kValvePurgeA) != 0, (valves & common::kValvePurgeB) != 0},
+          .transfer = transfer_.outputs(memory_, on)};
 
   (void)common::storeTag(memory_, pulseDone_, sequencer_.state() == PulseState::Done ? 1.0 : 0.0);
   (void)common::storeTag(memory_, pulseState_, static_cast<double>(sequencer_.state()));

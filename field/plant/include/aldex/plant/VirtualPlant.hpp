@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "aldex/plant/FaultInjector.hpp"
+#include "aldex/plant/TransferModel.hpp"
 
 namespace aldex::plant {
 
@@ -20,6 +21,7 @@ struct PlantInputs {  // written by the PLC
   bool gateOpen = false;
   std::array<bool, 2> aldOpen{};    // ALD1 (TMA), ALD2 (H2O)
   std::array<bool, 2> purgeOpen{};  // N2 carrier A, B. No effect until ChamberModel is wired.
+  TransferInputs transfer{};
 };
 
 struct PlantOutputs {  // read by the PLC
@@ -29,6 +31,7 @@ struct PlantOutputs {  // read by the PLC
   double tmTorr = 0.10;  // transfer module, the value the PMC assumes too
   bool gateClosed = true;
   std::array<bool, 2> aldClosed{true, true};
+  TransferOutputs transfer{};
 };
 
 struct FaultTarget {
@@ -51,7 +54,10 @@ public:
   }};
 
   VirtualPlant() = default;
-  explicit VirtualPlant(FaultInjector faults) : faults_(std::move(faults)) {}
+  explicit VirtualPlant(FaultInjector faults, TransferModel transfer = TransferModel())
+      : faults_(std::move(faults)), transfer_(std::move(transfer)) {
+    out_.transfer = transfer_.read();
+  }
 
   static constexpr std::int64_t kStepNs = 100'000;  // 0.1 ms
 
@@ -64,6 +70,9 @@ public:
   // One 0.1 ms step.
   void step() noexcept {
     const ModuleFaults faults = faults_.at(Module::Pm1, timeNs_);
+    transfer_.step(in_.transfer, {faults_.at(Module::Efem, timeNs_).robotTimeout,
+                                  faults_.at(Module::Vtm, timeNs_).robotTimeout});
+    out_.transfer = transfer_.read();
     timeNs_ = nextTimeNs(timeNs_);
     constexpr double kAmbientC = 25.0;
     const double actualC = in_.heaterOn && !faults.heater.heaterOpen ? in_.heaterSetC : kAmbientC;
@@ -85,9 +94,11 @@ public:
   // Simulation time since the start.
   [[nodiscard]] std::int64_t timeNs() const noexcept { return timeNs_; }
   [[nodiscard]] const FaultInjector& faults() const noexcept { return faults_; }
+  [[nodiscard]] const TransferModel& transfer() const noexcept { return transfer_; }
 
 private:
   FaultInjector faults_;  // fixed for the run, so a thread may read it while it steps
+  TransferModel transfer_;
   PlantInputs in_;
   PlantOutputs out_;
   std::int64_t timeNs_ = 0;

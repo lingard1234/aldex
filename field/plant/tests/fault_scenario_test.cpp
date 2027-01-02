@@ -135,10 +135,17 @@ TEST(PLT06, FaultThePlantCannotShowIsRefused) {
         "kind: VALVE_SLOW, module: PM1, part: ALD1, strength: 5",
         "kind: VALVE_STUCK_OPEN, module: PM1, part: PURGE_A",
         "kind: MFC_BLOCKED, module: PM1, part: MFC_A, strength: 1", "kind: PUMP_STOP, module: PM1",
-        "kind: ROBOT_TIMEOUT, module: VTM", "kind: SENSOR_OPEN, module: PM2"}) {
+        "kind: SENSOR_OPEN, module: PM2"}) {
     EXPECT_NE(errorOf("{faults: [{" + std::string(fault) + "}]}").find("not simulated yet"),
               std::string::npos)
         << fault;
+  }
+}
+
+TEST(PLT06, RobotTimeoutIsAcceptedForBothRobots) {
+  for (const char* module : {"EFEM", "VTM"}) {
+    EXPECT_EQ(errorOf("{faults: [{kind: ROBOT_TIMEOUT, module: " + std::string(module) + "}]}"),
+              "");
   }
 }
 

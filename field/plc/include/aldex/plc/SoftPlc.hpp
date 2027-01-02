@@ -1,12 +1,13 @@
 #pragma once
 // Soft PLC, one 1 ms scan at a time (PLC-01): copy all inputs, run the logic, write all outputs.
-// Only PM1 is wired. The interlocks already know the whole tool.
+// PM1, the robots and the load locks are wired. The interlocks already know the whole tool.
 
 #include "aldex/common/IoMap.hpp"
 #include "aldex/common/PlcMemory.hpp"
 #include "aldex/plant/VirtualPlant.hpp"
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/plc/PulseSequencer.hpp"
+#include "aldex/plc/TransferIo.hpp"
 
 namespace aldex::plc {
 
@@ -56,6 +57,7 @@ private:
   const common::IoTag& ald2OpenLead_;
   const common::IoTag& ald2CloseLead_;
 
+  TransferIo transfer_;
   InterlockInputs in_;
   PulseSequencer sequencer_;
   Interlocks interlocks_;
