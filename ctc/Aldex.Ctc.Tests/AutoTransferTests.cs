@@ -130,12 +130,7 @@ public class AutoTransferTests
     public void OldState_RepeatsNoCommandThatWasDone()
     {
         Command("START 1-4");
-        EquipmentStatus[] late = [_module.Status, _module.Status];
-        while (_transfer.IsRunning && _now < 10_000)
-        {
-            Step(late[0]);
-            late = [late[1], _module.Status];
-        }
+        RunLate();
         Assert.All(Results, r => Assert.Equal(WaferResult.Complete, r));
         Assert.Equal(4, _module.Accepted.Count(c => c == "RUN"));
         Assert.Empty(AllAlarms);
@@ -158,6 +153,31 @@ public class AutoTransferTests
                 Assert.All(test.Results, r => Assert.NotEqual(WaferResult.None, r));
                 test.AssertEverythingHome();
                 Assert.Equal(["JOB-ABORT"], test.AllAlarms);
+            }
+        }
+    }
+
+    // RUN is on its way or was lost when ABORT comes, and the state still says IDLE.
+    [Fact]
+    public void Abort_WithAnOldStateStopsAProcessThatJustStarted()
+    {
+        for (var at = 30.0; at < 70; at += Tick)
+        {
+            foreach (var lossy in new[] { false, true })
+            {
+                var random = new Random((int)(at * 2));
+                var test = new AutoTransferTests { Delivered = () => !lossy || random.Next(3) > 0 };
+                test.Command("START 1-2");
+                test.RunLate(at);
+                var (heating, runs) = (test._module.Pm == "HEAT", test._module.Accepted.Count(c => c == "RUN"));
+                test.Command("ABORT");
+                test.RunLate();
+                test.AssertEverythingHome();
+                // From STAB it may reach ALD before the command arrives, which is PARTIAL.
+                if (heating) Assert.Equal(WaferResult.NotProcessed, test._module.Result);
+                Assert.Equal(runs, test._module.Accepted.Count(c => c == "RUN"));
+                if (!lossy) Assert.Empty(test._module.Refused);
+                Assert.DoesNotContain(WaferResult.Complete, test.Results);
             }
         }
     }
@@ -206,6 +226,8 @@ public class AutoTransferTests
         Assert.Equal("Paused", _transfer.Job!.State);
         Assert.Single(_module.Accepted, c => c.EndsWith("PM1", StringComparison.Ordinal));
         Assert.Empty(_module.Refused);
+        ClearAlarms();
+        Assert.Equal("ROBOT_HOLD", _transfer.Execute("RESUME", _module.Status).Reason);
     }
 
     [Fact]
@@ -245,6 +267,32 @@ public class AutoTransferTests
         Command("START 1");
         RunToEnd();
         Assert.Equal([WaferResult.Complete], Results);
+    }
+
+    // A wafer that is in its slot again must not be fetched for a job that is over.
+    [Fact]
+    public void RestartedModule_GetsNoCommandForLostWafers()
+    {
+        var lost = 0;
+        for (var at = 0.5; at < 200; at += Tick)
+        {
+            var test = new AutoTransferTests();
+            test.Command("START 1-4");
+            test.Run(at);
+            test._module = new FakeModule();
+            test.RunUntil(() => !test._transfer.IsRunning || test._transfer.Job!.State == "TrackingLost");
+            if (test._transfer.Job!.State == "TrackingLost")
+            {
+                lost++;
+                Assert.Empty(test._module.Accepted);
+            }
+            else
+            {
+                Assert.All(test.Results, r => Assert.Equal(WaferResult.Complete, r)); // nothing had left the carrier
+            }
+            test.AssertEverythingHome();
+        }
+        Assert.True(lost > 300, $"{lost}");
     }
 
     [Fact]
@@ -302,6 +350,17 @@ public class AutoTransferTests
     {
         var end = _now + seconds;
         RunUntil(() => _now >= end);
+    }
+
+    /// <summary>Until the end of the job or the time, with states that are two steps old.</summary>
+    private void RunLate(double until = 10_000)
+    {
+        EquipmentStatus[] late = [_module.Status, _module.Status];
+        while (_transfer.IsRunning && _now < until)
+        {
+            Step(late[0]);
+            late = [late[1], _module.Status];
+        }
     }
 
     private void RunToEnd()

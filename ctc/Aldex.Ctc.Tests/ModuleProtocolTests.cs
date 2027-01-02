@@ -34,12 +34,14 @@ public class ModuleProtocolTests
     /// <summary>Both state frames, as the Module sends them.</summary>
     public static byte[] Encode(EquipmentStatus s)
     {
-        object[] Unit(TransferUnit u) => [(byte)u.State.Length, u.State, (byte)u.Alarm.Length, u.Alarm, u.Wafer];
-        var pm = Bytes([3, "PM1", (byte)s.Pm1.State.Length, s.Pm1.State,
-            .. BitConverter.GetBytes(s.Pm1.HeaterC).Cast<object>(), .. BitConverter.GetBytes(s.Pm1.ChamberTorr).Cast<object>(),
-            s.Pm1.Wafer, 4, "NONE", 0, 0, 0, 0]);
-        var tmc = Bytes([3, "TMC", .. Unit(s.Transfer.Atm), .. Unit(s.Transfer.Vtm), .. Unit(s.Transfer.Lla), .. Unit(s.Transfer.Llb),
-            .. BitConverter.GetBytes(s.Transfer.LoadPort).Cast<object>()]);
+        byte[] Text(string text) => [(byte)text.Length, .. Encoding.ASCII.GetBytes(text)];
+        byte[] Flag(bool value) => [(byte)(value ? 1 : 0)];
+        byte[] Unit(TransferUnit u) => [.. Text(u.State), .. Text(u.Alarm), .. Flag(u.Wafer)];
+        var (p, t) = (s.Pm1, s.Transfer);
+        byte[] values = [.. BitConverter.GetBytes(p.HeaterC), .. BitConverter.GetBytes(p.ChamberTorr)];
+        byte[] pm = [.. Text("PM1"), .. Text(p.State), .. values, .. Flag(p.Wafer), .. Text("NONE"), .. BitConverter.GetBytes(p.Cycles)];
+        byte[] units = [.. Unit(t.Atm), .. Unit(t.Vtm), .. Unit(t.Lla), .. Unit(t.Llb)];
+        byte[] tmc = [.. Text("TMC"), .. units, .. BitConverter.GetBytes(t.LoadPort)];
         return [(byte)(pm.Length + 6), 0, 0, 0, 3, 0, 1, 0, 0, 0, .. pm, (byte)(tmc.Length + 6), 0, 0, 0, 7, 0, 1, 0, 0, 0, .. tmc];
     }
 

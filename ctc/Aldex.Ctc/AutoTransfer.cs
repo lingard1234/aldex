@@ -61,6 +61,8 @@ public sealed class AutoTransfer(AlarmBook alarms, string recipe, double runMinH
             (_jobs, _equipment, _job, _lost) = (null, null, null, false);
             return new CommandReply(true, None);
         }
+        // Only a new start of the Module brings a robot back, whatever happened to the alarm.
+        if (command == "RESUME" && status is not null && IsRobotInHold(status)) return Rejected("ROBOT_HOLD");
         var reply = command switch
         {
             "PAUSE" => _jobs!.Pause(ControlJob),
@@ -79,7 +81,12 @@ public sealed class AutoTransfer(AlarmBook alarms, string recipe, double runMinH
         List<ModuleCommand> commands = [];
         foreach (var task in _pending.ToList()) Observe(task, status, now);
         ReportChamber(status);
-        if (IsTrackingLost(status, now)) return [];
+        if (Mismatch(status) is { } where)
+        {
+            GiveUpAfterAWhile(where, now);
+            return []; // a restarted Module has other wafers in the places of this job
+        }
+        _mismatchSince = null;
         foreach (var action in _equipment!.Step(now)) Begin(action, now);
         foreach (var task in _pending)
         {
@@ -98,7 +105,7 @@ public sealed class AutoTransfer(AlarmBook alarms, string recipe, double runMinH
         if (status is null) return Rejected("MODULE_OFFLINE");
         if (alarms.AnyActive) return Rejected("JOB-START-NG");
         var t = status.Transfer;
-        if (t.Atm.State == "HOLD" || t.Vtm.State == "HOLD") return Rejected("ROBOT_HOLD");
+        if (IsRobotInHold(status)) return Rejected("ROBOT_HOLD");
         if (t.Atm.State != "IDLE" || t.Vtm.State != "IDLE" || t.LoadLock(0).State is not ("ATM" or "VACUUM") ||
             t.LoadLock(1).State is not ("ATM" or "VACUUM"))
         {
@@ -190,7 +197,7 @@ public sealed class AutoTransfer(AlarmBook alarms, string recipe, double runMinH
                 // A cold chamber would take the wafer and give up after 60 s with PM-HT-01.
                 _pending.Add(new Pending(action, new("PM1", "RUN"), now)
                 {
-                    Ready = s => s.Pm1.State == "IDLE" && s.Pm1.HeaterC >= runMinHeaterC && AbortTask is null,
+                    Ready = s => s.Pm1.State == "IDLE" && s.Pm1.HeaterC >= runMinHeaterC,
                 });
                 return;
             case AbortProcess:
@@ -214,7 +221,7 @@ public sealed class AutoTransfer(AlarmBook alarms, string recipe, double runMinH
             case MoveWafer move:
                 var robot = RobotOf(s, move.Robot);
                 var slot = _job!.Wafers.First(w => w.Wafer.Id == move.WaferId).Slot;
-                if (robot is { State: "IDLE", Wafer: false } && Place(move.To, slot).HasWafer(s) && !Place(move.From, slot).HasWafer(s))
+                if (robot is { State: "IDLE", Wafer: false } && Place(move.To, slot).HasWafer(s))
                 {
                     _pending.Remove(task);
                     _equipment!.MoveDone(move.Robot);
@@ -296,21 +303,15 @@ public sealed class AutoTransfer(AlarmBook alarms, string recipe, double runMinH
     }
 
     // The sensors and the snapshot disagree, and no robot is moving that could explain it. The usual reason
-    // is a Module that was started again.
-    private bool IsTrackingLost(EquipmentStatus s, TimeSpan now)
+    // is a Module that was started again. A moment is given to a state that came late.
+    private void GiveUpAfterAWhile(string where, TimeSpan now)
     {
-        if (Mismatch(s) is not { } where)
-        {
-            _mismatchSince = null;
-            return false;
-        }
         _mismatchSince ??= now;
-        if (now - _mismatchSince < Retry) return false;
+        if (now - _mismatchSince < Retry) return;
         _lost = true;
         _pending.Clear();
         alarms.Raise("TM-WL-01", $"wafer tracking lost at {where}");
         log($"{_job!.Id} stopped: wafer tracking lost at {where}");
-        return true;
     }
 
     private string? Mismatch(EquipmentStatus s)
@@ -333,6 +334,8 @@ public sealed class AutoTransfer(AlarmBook alarms, string recipe, double runMinH
         if (snapshot.IsReserved(Station.Chamber(0))) return null;
         return s.Pm1.Wafer != snapshot.Chambers[0].Wafer is not null ? "PM1" : null;
     }
+
+    private static bool IsRobotInHold(EquipmentStatus s) => s.Transfer.Atm.State == "HOLD" || s.Transfer.Vtm.State == "HOLD";
 
     private static TransferUnit RobotOf(EquipmentStatus s, Robot robot) => robot == Robot.Atm ? s.Transfer.Atm : s.Transfer.Vtm;
 
