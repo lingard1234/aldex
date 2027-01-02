@@ -1,4 +1,4 @@
-crc32: 0x8C55831D
+crc32: 0x18E5C6A7
 # 하드 인터락 표 (PMC 상태 머신 명세서 5.1). output은 적힌 조건이 모두 맞을 때만 켤 수 있다.
 #   closed: 적힌 출력이 닫혀 있고 열라는 명령도 없음
 #   below: 측정값 < 숫자
@@ -17,7 +17,7 @@ rules:
   - { id: 5, output: PM1.Gate, not_above: { PM1.Pressure: TM.Pressure }, closed: [PM1.ALD1, PM1.ALD2] }
   - { id: 5, output: PM2.Gate, not_above: { PM2.Pressure: TM.Pressure }, closed: [PM2.ALD1, PM2.ALD2] }
   - { id: 5, output: PM3.Gate, not_above: { PM3.Pressure: TM.Pressure }, closed: [PM3.ALD1, PM3.ALD2] }
-  #   반대쪽도 막는다. 명세서에는 없는 제안이다: 열린 게이트를 닫으면 로봇 팔과 부딪칠 수 있어 가스 밸브를 막는다
+  #   반대쪽도 막는다: 열린 게이트를 닫으면 로봇 팔과 부딪칠 수 있어 가스 밸브를 막는다
   - { id: 5, output: PM1.ALD1, closed: [PM1.Gate] }
   - { id: 5, output: PM1.ALD2, closed: [PM1.Gate] }
   - { id: 5, output: PM2.ALD1, closed: [PM2.Gate] }
