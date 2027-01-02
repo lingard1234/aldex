@@ -1016,32 +1016,3 @@ TEST(IPC01, ReaderNeverSeesATornFrame) {
 TEST(IPC01, DeadPeerLeadsToSafeState) {
   ALDEX_PLANNED("W3", "heartbeat loss turns process outputs off");
 }
-
-// BBX-01 dump, BBX-02 first-out
-TEST(BBX01, DumpHolds10sBeforeAnd2sAfterAlarm) {
-  ALDEX_PLANNED("W3", "12,000 frames at 1 ms, alarm at frame 10,000");
-}
-TEST(BBX01, AlarmsInOneWindowShareOneDump) {
-  ALDEX_PLANNED("W3", "a second alarm during capture does not start a new file");
-}
-TEST(BBX01, OldestDumpIsDeletedWhenDiskIsLow) { ALDEX_PLANNED("W3", "recording goes on"); }
-TEST(BBX02, FirstSignalOutOfRangeRanksFirst) {
-  ALDEX_PLANNED("W4", "heater break, then temperature, then pressure: heater is first");
-}
-TEST(BBX02, SignalsInTheSameScanShareFirstPlace) {
-  ALDEX_PLANNED("W4", "a tie is reported as a tie");
-}
-
-// BBX-04 cause report
-TEST(BBX04, TimelineRunsFromFirstSignalToSafeOutput) {
-  ALDEX_PLANNED("W4", "first signal, alarm, interlock, safe output, each with its scan time");
-}
-TEST(BBX04, ReportNamesTheCommandInProgress) {
-  ALDEX_PLANNED("W4", "the command ID in the frame leads back to the operator action");
-}
-TEST(BBX04, NoSignalOutOfRangeIsReportedAsUnknown) {
-  ALDEX_PLANNED("W4", "the report does not guess a cause");
-}
-TEST(BBX04, FirstCauseMatchesTheInjectedFault) {
-  ALDEX_PLANNED("W4", "E18: compared with the PLT-06 label for every fault type");
-}
