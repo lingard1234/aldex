@@ -36,7 +36,7 @@ ctest --test-dir build -R Acceptance --output-on-failure
 
 ## 설정
 
-[`config/aldex.yml`](../config/aldex.yml) 하나를 Module, CTC, MMI가 함께 읽습니다. 값을 바꾸고 프로그램을 다시 켜면 됩니다. 다른 파일을 쓰려면 실행할 때 첫 인자로 경로를 줍니다. 경로를 주지 않으면 저장소 최상위 폴더에서 실행해야 합니다.
+[`config/aldex.yml`](../config/aldex.yml) 하나를 Module, CTC, MMI가 함께 읽습니다. 값을 바꾸고 프로그램을 다시 켜면 됩니다. 다른 파일을 쓰려면 실행할 때 첫 인자로 경로를 줍니다. Module에 고장을 넣는 옵션은 [field/README.md](../field/README.md#module에-고장-넣기)에 있습니다. 경로를 주지 않으면 저장소 최상위 폴더에서 실행해야 합니다.
 
 | 키 | 뜻 |
 | --- | --- |
@@ -48,7 +48,7 @@ ctest --test-dir build -R Acceptance --output-on-failure
 | `module.state_period_ms` | Module이 CTC로 상태를 보내는 주기 (명세 100 ms). 시뮬레이션 시간 기준이라 10배속이면 실제로는 10 ms마다 보낸다 |
 | `module.time_mode` | `virtual`은 가상 시간. `realtime`은 플랜트와 PLC가 각자 스레드에서 OS 시계를 따른다. 주기를 재는 용도라 결과가 실행마다 다르고, Ctrl+C로 끝내면 스캔 통계를 출력한다 |
 | `module.speed` | 배속. 1, 10, 100 중 하나. 컴퓨터가 못 따라가면 그보다 느리게 돈다. `realtime`에서 1이 아니면 경고를 남기고 1배로 바꾼다 |
-| `module.seed` | 난수의 시작값. 로그 첫 줄에 모드, 배속과 함께 남는다. 지금 연결된 임시 플랜트에는 난수가 없어 결과를 바꾸지 않는다 |
+| `module.seed` | 난수의 시작값. 로그 첫 줄에 모드, 배속과 함께 남는다. 지금 연결된 임시 플랜트에는 난수가 없어 랜덤 고장을 넣을 때만 결과가 달라진다 |
 | `ctc.mmi_port` | CTC가 여는 포트. MMI도 이 값으로 연결 |
 | `ctc.mmi_state_period_ms` | CTC가 MMI로 상태를 보내는 주기 (명세 100 ms) |
 | `ctc.module_retry_ms`, `mmi.ctc_retry_ms` | 끊겼을 때 다시 연결하는 간격 |
