@@ -14,6 +14,7 @@ public sealed class Config
 
     public sealed class ModuleSection
     {
+        public required string Recipe { get; init; }
         public required ushort CommandPort { get; init; }
         public required ushort StatePort { get; init; }
     }
@@ -22,6 +23,8 @@ public sealed class Config
     {
         /// <summary>Path of the alarm definitions, from the folder of the config file.</summary>
         public required string Alarms { get; init; }
+        /// <summary>A job sends no RUN to a chamber that is colder.</summary>
+        public required double RunMinHeaterC { get; init; }
         public required ushort MmiPort { get; init; }
         public required ushort MmiStatePeriodMs { get; init; }
         public required ushort ModuleRetryMs { get; init; }

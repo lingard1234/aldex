@@ -1,16 +1,31 @@
 using System.Buffers.Binary;
 using System.Text;
 using Aldex.Ctc.Alarms;
+using Aldex.Ctc.Scheduling;
 
 namespace Aldex.Ctc.Module;
 
-public enum MessageType : ushort { Command = 1, Reply = 2, State = 3, Alarm = 4, AlarmsSent = 5, AlarmCommand = 6 }
+public enum MessageType : ushort { Command = 1, Reply = 2, State = 3, Alarm = 4, AlarmsSent = 5, AlarmCommand = 6, TransferState = 7 }
 
 public sealed record Frame(MessageType Type, uint Seq, byte[] Payload);
 
 public sealed record CommandReply(bool Accepted, string Reason);
 
-public sealed record ModuleState(string Module, string State, double HeaterC, double ChamberTorr);
+/// <summary>Wafer: one is in the chamber now. Result and Cycles are of the current or last wafer.</summary>
+public sealed record ModuleState(
+    string Module, string State, double HeaterC, double ChamberTorr, bool Wafer, WaferResult Result, int Cycles);
+
+/// <summary>A robot (IDLE, MOVING, HOLD) or load lock (ATM, PUMPING, VACUUM, VENTING, HOLD). Alarm says why it is in HOLD.</summary>
+public sealed record TransferUnit(string State, string Alarm, bool Wafer);
+
+/// <summary>Bit 0 of LoadPort is slot 1.</summary>
+public sealed record TransferState(TransferUnit Atm, TransferUnit Vtm, TransferUnit Lla, TransferUnit Llb, uint LoadPort)
+{
+    public TransferUnit LoadLock(int index) => index == 0 ? Lla : Llb;
+}
+
+/// <summary>Everything the sensors show at one moment.</summary>
+public sealed record EquipmentStatus(ModuleState Pm1, TransferState Transfer);
 
 /// <summary>
 /// One alarm record as the module has it now. Source is the module that owns it, Module whose alarm it is:
@@ -81,12 +96,33 @@ public static class ModuleProtocol
     {
         var module = TakeText(ref payload);
         var state = TakeText(ref payload);
-        if (payload.Length != 16) throw new InvalidDataException("state payload size");
-        return new ModuleState(
-            module,
-            state,
-            BinaryPrimitives.ReadDoubleLittleEndian(payload),
-            BinaryPrimitives.ReadDoubleLittleEndian(payload[8..]));
+        var heaterC = BinaryPrimitives.ReadDoubleLittleEndian(Take(ref payload, 8));
+        var chamberTorr = BinaryPrimitives.ReadDoubleLittleEndian(Take(ref payload, 8));
+        var wafer = Take(ref payload, 1)[0] != 0;
+        var result = TakeText(ref payload) switch
+        {
+            "NONE" => WaferResult.None,
+            "COMPLETE" => WaferResult.Complete,
+            "COMPLETE W/ ALARM" => WaferResult.CompleteWithAlarm,
+            "PARTIAL" => WaferResult.Partial,
+            "NOT PROCESSED" => WaferResult.NotProcessed,
+            var other => throw new InvalidDataException($"wafer result {other}"),
+        };
+        var cycles = BinaryPrimitives.ReadInt32LittleEndian(Take(ref payload, 4));
+        if (!payload.IsEmpty) throw new InvalidDataException("state payload size");
+        return new ModuleState(module, state, heaterC, chamberTorr, wafer, result, cycles);
+    }
+
+    public static TransferState DecodeTransferState(ReadOnlySpan<byte> payload)
+    {
+        TakeText(ref payload); // TMC, there is only one
+        var atm = TakeUnit(ref payload);
+        var vtm = TakeUnit(ref payload);
+        var lla = TakeUnit(ref payload);
+        var llb = TakeUnit(ref payload);
+        var loadPort = BinaryPrimitives.ReadUInt32LittleEndian(Take(ref payload, 4));
+        if (!payload.IsEmpty) throw new InvalidDataException("transfer state payload size");
+        return new TransferState(atm, vtm, lla, llb, loadPort);
     }
 
     public static ModuleAlarm DecodeAlarm(ReadOnlySpan<byte> payload)
@@ -122,6 +158,13 @@ public static class ModuleProtocol
 
     /// <summary>The module that has sent all its alarms.</summary>
     public static string DecodeAlarmsSent(ReadOnlySpan<byte> payload) => TakeText(ref payload);
+
+    private static TransferUnit TakeUnit(ref ReadOnlySpan<byte> payload)
+    {
+        var state = TakeText(ref payload);
+        var alarm = TakeText(ref payload);
+        return new TransferUnit(state, alarm, Take(ref payload, 1)[0] != 0);
+    }
 
     private static ReadOnlySpan<byte> Take(ref ReadOnlySpan<byte> payload, int size)
     {

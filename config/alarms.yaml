@@ -73,6 +73,22 @@ WT-01:
   grade: warning
   actions: []
   guide: Check the vacuum robot and the load locks.
+# 명세서 4.3에는 아직 없다. TMC-02, TMC-03의 알람이 나면 CTC가 잡을 멈추고 알린다. 어느 알람인지는 text에 있다
+TM-RB-01:
+  name: Robot stopped
+  grade: alarm
+  actions: [hold]
+  guide: The robot does not try again. Check the wafer and the arm, then start the Module again.
+LL-PD-01:
+  name: Load lock stopped
+  grade: alarm
+  actions: [hold]
+  guide: Look for a leak. After ACK and CLEAR it is tried again, then resume the job.
+TM-WL-01:
+  name: Wafer tracking lost
+  grade: alarm
+  actions: [hold]
+  guide: The sensors do not match the job, usually because the Module was started again. Abort the job, then ACK and CLEAR.
 SCH-DL-01:
   name: Scheduler deadlock
   grade: alarm

@@ -1,6 +1,6 @@
 // CTC process. Usage: Aldex.Ctc [config file]
-// Passes commands and state between the MMI and the module, and collects the alarms.
-// W5 adds jobs, the scheduler and soft interlocks.
+// Runs the jobs, passes commands and state between the MMI and the module, and collects the alarms.
+// W5 adds soft interlocks.
 using System.Diagnostics;
 using Aldex.Ctc;
 using Aldex.Ctc.Alarms;
@@ -26,13 +26,16 @@ var module = new ModuleLink(
     TimeSpan.FromMilliseconds(config.Ctc.ModuleRetryMs),
     TimeSpan.FromMilliseconds(config.Ctc.ModuleReplyTimeoutMs),
     alarms);
-var mmi = new MmiServer(config.Ctc.MmiPort, TimeSpan.FromMilliseconds(config.Ctc.MmiStatePeriodMs), module, alarms);
+void Log(string line) => Console.WriteLine($"CTC: t={running.Elapsed.TotalSeconds:F1}s {line}");
+var jobs = new JobService(
+    new AutoTransfer(alarms, config.Module.Recipe, config.Ctc.RunMinHeaterC, Log), module, () => running.Elapsed, Log);
+var mmi = new MmiServer(config.Ctc.MmiPort, TimeSpan.FromMilliseconds(config.Ctc.MmiStatePeriodMs), module, alarms, jobs);
 mmi.Start();
 Console.WriteLine($"CTC: MMI port {mmi.Port}");
 try
 {
-    // Neither ends on its own, so the first to finish carries the error or the stop.
-    await await Task.WhenAny(module.RunAsync(stop.Token), mmi.RunAsync(stop.Token));
+    // None of them ends on its own, so the first to finish carries the error or the stop.
+    await await Task.WhenAny(module.RunAsync(stop.Token), mmi.RunAsync(stop.Token), jobs.RunAsync(stop.Token));
 }
 catch (OperationCanceledException)
 {

@@ -15,6 +15,7 @@ module:
   seed: 42
 ctc:
   alarms: alarms.yaml # 이 파일 기준 경로. 알람의 이름, 등급, 복구 가이드
+  run_min_heater_c: 295 # 작업 중 챔버가 이 온도보다 차가우면 RUN을 미룬다
   mmi_port: 7201
   mmi_state_period_ms: 100
   module_retry_ms: 500

@@ -13,10 +13,14 @@ public sealed class ModuleLink(int commandPort, int statePort, TimeSpan retryDel
     private readonly SemaphoreSlim _oneCommandAtATime = new(1);
     private volatile Session? _session;
     private volatile ModuleState? _state;
+    private volatile EquipmentStatus? _status;
     private uint _seq;
 
     /// <summary>The latest state, or null while the module is offline.</summary>
     public ModuleState? State => _state;
+
+    /// <summary>The latest complete picture, or null while the module is offline.</summary>
+    public EquipmentStatus? Status => _status;
 
     public async Task RunAsync(CancellationToken ct)
     {
@@ -36,6 +40,9 @@ public sealed class ModuleLink(int commandPort, int statePort, TimeSpan retryDel
                         case MessageType.State:
                             _state = ModuleProtocol.DecodeState(frame.Payload);
                             break;
+                        case MessageType.TransferState when _state is { } pm1: // sent right after it
+                            _status = new EquipmentStatus(pm1, ModuleProtocol.DecodeTransferState(frame.Payload));
+                            break;
                         case MessageType.Alarm:
                             alarms.Apply(ModuleProtocol.DecodeAlarm(frame.Payload));
                             break;
@@ -53,6 +60,7 @@ public sealed class ModuleLink(int commandPort, int statePort, TimeSpan retryDel
             {
                 _session = null;
                 _state = null;
+                _status = null;
             }
             await Task.Delay(retryDelay, ct);
         }

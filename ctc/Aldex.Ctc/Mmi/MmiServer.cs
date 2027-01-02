@@ -11,7 +11,7 @@ namespace Aldex.Ctc.Mmi;
 /// <summary>
 /// JSON lines for the MMI: state at a fixed period, every alarm that is new or changed, and a reply to each command. Layout: docs/protocols.md.
 /// </summary>
-public sealed class MmiServer(int port, TimeSpan statePeriod, ModuleLink module, AlarmBook alarms)
+public sealed class MmiServer(int port, TimeSpan statePeriod, ModuleLink module, AlarmBook alarms, JobService jobs)
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, port);
 
@@ -65,7 +65,7 @@ public sealed class MmiServer(int port, TimeSpan statePeriod, ModuleLink module,
         using var timer = new PeriodicTimer(statePeriod);
         do
         {
-            await connection.WriteLineAsync(StateLine(module.State), ct);
+            await connection.WriteLineAsync(StateLine(module.State, jobs.Job), ct);
             (var changed, sent) = alarms.ChangedSince(sent);
             foreach (var alarm in changed) await connection.WriteLineAsync(AlarmLine(alarm), ct);
         } while (await timer.WaitForNextTickAsync(ct));
@@ -110,17 +110,18 @@ public sealed class MmiServer(int port, TimeSpan statePeriod, ModuleLink module,
         }
         if (alarm is { } id) return (seq, await alarms.ExecuteAsync(id, command, target, module, ct));
         // Soft interlocks (ALM-03, W5) are checked here, before the command leaves the CTC.
-        return (seq, await module.SendAsync(target, command, ct));
+        return (seq, target == "JOB" ? jobs.Execute(command) : await jobs.SendManualAsync(target, command, ct));
     }
 
     // Only PM1 exists so far. An offline module is still listed, without values.
-    private static object StateLine(ModuleState? s) => new
+    private static object StateLine(ModuleState? s, JobStatus? job) => new
     {
         type = "state",
         modules = new[]
         {
             new { id = "PM1", online = s is not null, state = s?.State, heaterC = s?.HeaterC, chamberTorr = s?.ChamberTorr },
         },
+        job = job is null ? null : new { id = job.Id, state = job.State, done = job.Done, total = job.Total },
     };
 
     private static object AlarmLine(AlarmEntry a) => new

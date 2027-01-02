@@ -1,6 +1,7 @@
 using System.Text;
 using Aldex.Ctc.Alarms;
 using Aldex.Ctc.Module;
+using Aldex.Ctc.Scheduling;
 using Xunit;
 
 namespace Aldex.Ctc.Tests;
@@ -14,8 +15,14 @@ public class ModuleProtocolTests
     public static readonly byte[] Command = Bytes(0x11, 0, 0, 0, 1, 0, 7, 0, 0, 0, 3, "PM1", 6, "ENABLE");
     public static readonly byte[] Reply = Bytes(0x10, 0, 0, 0, 2, 0, 7, 0, 0, 0, 0, 8, "NO_WAFER");
     public static readonly byte[] State = Bytes(
-        0x1F, 0, 0, 0, 3, 0, 1, 0, 0, 0, 3, "PM1", 4, "IDLE",
-        0, 0, 0, 0, 0, 0xC0, 0x72, 0x40, 0, 0, 0, 0, 0, 0, 0xE0, 0x3F);
+        0x2C, 0, 0, 0, 3, 0, 1, 0, 0, 0, 3, "PM1", 4, "IDLE",
+        0, 0, 0, 0, 0, 0xC0, 0x72, 0x40, 0, 0, 0, 0, 0, 0, 0xE0, 0x3F,
+        1, 7, "PARTIAL", 12, 0, 0, 0);
+
+    public static readonly byte[] TransferState = Bytes(
+        0x38, 0, 0, 0, 7, 0, 1, 0, 0, 0, 3, "TMC",
+        4, "IDLE", 4, "NONE", 0, 4, "HOLD", 1, "x", 1, 3, "ATM", 4, "NONE", 0, 6, "VACUUM", 4, "NONE", 1,
+        0xFE, 0xFF, 0xFF, 0x01);
 
     public static readonly byte[] Alarm = Bytes(
         0x4F, 0, 0, 0, 4, 0, 1, 0, 0, 0, 3, "PM1", 7, 0, 0, 0, 3, "PM1", 8, "PM-PD-01", 5, "ACKED", 4, "leak", 2, 0, 0, 0,
@@ -23,6 +30,18 @@ public class ModuleProtocolTests
         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 3, "kim", 0);
     public static readonly byte[] AlarmsSent = Bytes(0x0A, 0, 0, 0, 5, 0, 2, 0, 0, 0, 3, "PM1");
     public static readonly byte[] AlarmCommand = Bytes(0x16, 0, 0, 0, 6, 0, 8, 0, 0, 0, 3, "PM1", 3, "ACK", 7, 0, 0, 0, 3, "kim");
+
+    /// <summary>Both state frames, as the Module sends them.</summary>
+    public static byte[] Encode(EquipmentStatus s)
+    {
+        object[] Unit(TransferUnit u) => [(byte)u.State.Length, u.State, (byte)u.Alarm.Length, u.Alarm, u.Wafer];
+        var pm = Bytes([3, "PM1", (byte)s.Pm1.State.Length, s.Pm1.State,
+            .. BitConverter.GetBytes(s.Pm1.HeaterC).Cast<object>(), .. BitConverter.GetBytes(s.Pm1.ChamberTorr).Cast<object>(),
+            s.Pm1.Wafer, 4, "NONE", 0, 0, 0, 0]);
+        var tmc = Bytes([3, "TMC", .. Unit(s.Transfer.Atm), .. Unit(s.Transfer.Vtm), .. Unit(s.Transfer.Lla), .. Unit(s.Transfer.Llb),
+            .. BitConverter.GetBytes(s.Transfer.LoadPort).Cast<object>()]);
+        return [(byte)(pm.Length + 6), 0, 0, 0, 3, 0, 1, 0, 0, 0, .. pm, (byte)(tmc.Length + 6), 0, 0, 0, 7, 0, 1, 0, 0, 0, .. tmc];
+    }
 
     [Fact]
     public void AlarmCommand_MatchesTheSharedBytes() =>
@@ -54,14 +73,19 @@ public class ModuleProtocolTests
     [Fact]
     public async Task ReplyAndState_AreReadFromTheSharedBytes()
     {
-        using var stream = new MemoryStream([.. Reply, .. State]);
+        using var stream = new MemoryStream([.. Reply, .. State, .. TransferState]);
 
         var reply = await ModuleProtocol.ReadFrameAsync(stream, default);
         Assert.Equal((MessageType.Reply, 7u), (reply.Type, reply.Seq));
         Assert.Equal(new CommandReply(false, "NO_WAFER"), ModuleProtocol.DecodeReply(reply.Payload));
 
         var state = await ModuleProtocol.ReadFrameAsync(stream, default);
-        Assert.Equal(new ModuleState("PM1", "IDLE", 300.0, 0.5), ModuleProtocol.DecodeState(state.Payload));
+        Assert.Equal(new ModuleState("PM1", "IDLE", 300.0, 0.5, true, WaferResult.Partial, 12), ModuleProtocol.DecodeState(state.Payload));
+
+        var transfer = await ModuleProtocol.ReadFrameAsync(stream, default);
+        Assert.Equal(
+            new TransferState(new("IDLE", "NONE", false), new("HOLD", "x", true), new("ATM", "NONE", false), new("VACUUM", "NONE", true), 0x01FF_FFFE),
+            ModuleProtocol.DecodeTransferState(transfer.Payload));
     }
 
     [Fact]

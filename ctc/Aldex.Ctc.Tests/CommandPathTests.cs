@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json.Nodes;
@@ -29,9 +30,11 @@ public sealed class CommandPathTests : IAsyncDisposable
         _states.Start();
         var alarms = AlarmTests.NewBook();
         _link = new ModuleLink(PortOf(_commands), PortOf(_states), Short, 5 * Short, alarms);
-        var server = new MmiServer(0, Short, _link, alarms);
+        var clock = Stopwatch.StartNew();
+        var jobs = new JobService(new AutoTransfer(alarms, "R", 295, _ => { }), _link, () => clock.Elapsed, _ => { });
+        var server = new MmiServer(0, Short, _link, alarms, jobs);
         server.Start();
-        _ctc = Task.WhenAll(_link.RunAsync(_stop.Token), server.RunAsync(_stop.Token));
+        _ctc = Task.WhenAll(_link.RunAsync(_stop.Token), server.RunAsync(_stop.Token), jobs.RunAsync(_stop.Token));
         _mmi.Connect(IPAddress.Loopback, server.Port);
         _reader = new StreamReader(_mmi.GetStream());
         _writer = new StreamWriter(_mmi.GetStream()) { AutoFlush = true };
@@ -88,6 +91,34 @@ public sealed class CommandPathTests : IAsyncDisposable
         Assert.Equal(ModuleProtocol.EncodeAlarmCommand(command.Seq, "PM1", "CLEAR", 7, "lee")[10..], command.Payload);
         await commands.GetStream().WriteAsync(ReplyTo(command.Seq), _stop.Token);
         await AssertReplyAsync(9, "NO_WAFER"); // whatever the module answers
+    }
+
+    // MMI -> job -> first command to the robot. By hand the robot is then out of reach.
+    [Fact]
+    public async Task Job_StartsTheRobotAndKeepsManualCommandsOut()
+    {
+        using var commands = await _commands.AcceptTcpClientAsync(_stop.Token);
+        using var states = await _states.AcceptTcpClientAsync(_stop.Token);
+        await _writer.WriteLineAsync("""{"type":"command","seq":1,"module":"JOB","command":"START"}""");
+        await AssertReplyAsync(1, "MODULE_OFFLINE");
+
+        var idle = new FakeModule().Status;
+        await states.GetStream().WriteAsync(ModuleProtocolTests.Encode(idle), _stop.Token);
+        await NextAsync(m => (string?)m["type"] == "state" && (bool)Pm1(m)["online"]! && m["job"] is null);
+        await _writer.WriteLineAsync("""{"type":"command","seq":2,"module":"JOB","command":"START 1-3"}""");
+        var reply = await NextAsync(m => (string?)m["type"] == "reply");
+        Assert.Equal((2, true), ((long)reply["seq"]!, (bool)reply["accepted"]!));
+
+        var command = await ModuleProtocol.ReadFrameAsync(commands.GetStream(), _stop.Token);
+        Assert.Equal(ModuleProtocol.EncodeCommand(command.Seq, "TMC", "MOVE LP1 LLA")[10..], command.Payload);
+        await commands.GetStream().WriteAsync(ReplyTo(command.Seq), _stop.Token);
+        var job = (await NextAsync(m => m["job"] is not null))["job"]!;
+        Assert.Equal(("PJ1", "Processing", 0, 3), ((string?)job["id"], (string?)job["state"], (int)job["done"]!, (int)job["total"]!));
+
+        await _writer.WriteLineAsync("""{"type":"command","seq":3,"module":"TMC","command":"PUMP LLA"}""");
+        await AssertReplyAsync(3, "JOB_RUNNING");
+        await _writer.WriteLineAsync("""{"type":"command","seq":4,"module":"PM1","command":"RUN"}""");
+        await AssertReplyAsync(4, "JOB_RUNNING");
     }
 
     [Fact]
