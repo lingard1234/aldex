@@ -109,13 +109,13 @@ TEST(E17, TemperatureSpikeTurnsTheHeaterOffWithinOneScan) {
 // The fault moves over a whole cycle in steps of 340 ms. The second missed pulse decides, so the
 // bound counts from the moment the PLC opens the valve for it.
 TEST_F(E17Module, StuckAldValveAbortsAtTheSecondMissedPulse) {
-  constexpr int kCycleMs = 1'700;
-  constexpr int kPurgeMs[2] = {600, 1'000};
+  constexpr std::int64_t kCycleMs = 1'700;
+  constexpr std::array kPurgeMs{600, 1'000};
   const std::int64_t aldMs = timeOf(PMState::Ald);
   Times times;
   for (std::size_t valve = 0; valve < 2; ++valve) {
     const plant::Part part = valve == 0 ? plant::Part::Ald1 : plant::Part::Ald2;
-    for (int offsetMs = 0; offsetMs < kCycleMs; offsetMs += 340) {
+    for (std::int64_t offsetMs = 0; offsetMs < kCycleMs; offsetMs += 340) {
       const std::int64_t faultMs = aldMs + 5 * kCycleMs + offsetMs;
       const auto pm1 = make(oneFault(
           {.kind = plant::FaultKind::ValveStuckClosed, .part = part, .startNs = faultMs * kMsNs}));
@@ -135,7 +135,7 @@ TEST_F(E17Module, StuckAldValveAbortsAtTheSecondMissedPulse) {
       EXPECT_EQ(records.back().detail.source,
                 valve == 0 ? pmc::AldSource::Ald1 : pmc::AldSource::Ald2);
       // 50 ms pulse and its purge, one tick each to see the start and the end.
-      EXPECT_LE(pm1->nowMs() - openedMs, 50 + kPurgeMs[valve] + 20);
+      EXPECT_LE(pm1->nowMs() - openedMs, 50 + kPurgeMs.at(valve) + 20);
       times.add(pm1->nowMs() - faultMs);
       pm1->run(10);
       EXPECT_EQ(pm1->field.plc().outputs().aldOpen, (std::array{false, false}));

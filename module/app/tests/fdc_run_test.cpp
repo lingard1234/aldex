@@ -86,8 +86,8 @@ TEST_F(FdcRun, StuckValveIsFoundAndNamed) {
         {Part::Ald2, pmc::AldSource::Ald2, 0},
         {Part::Ald1, pmc::AldSource::Ald1, 900},
         {Part::Ald2, pmc::AldSource::Ald2, 900}}) {
-    // Between two pulses somewhere in the 11th cycle.
-    const std::int64_t faultMs = aldMs + 10 * 1700 + 300 + periodAfterStartMs;
+    // Between two pulses somewhere in the 11th cycle (1.7 s each).
+    const std::int64_t faultMs = aldMs + 17'300 + periodAfterStartMs;
     const auto pm1 = make(app_test::oneFault(
         {.kind = FaultKind::ValveStuckClosed, .part = part, .startNs = faultMs * app_test::kMsNs}));
     ASSERT_TRUE(pm1->start());
