@@ -18,7 +18,8 @@ public:
 
   // Throws like SoftPlc. map must outlive the field. faults happen in the plant.
   VirtualField(const common::IoMap& map, InterlockTable interlocks,
-               plant::FaultInjector faults = {});
+               plant::FaultInjector faults = {},
+               const plant::TransferModel& transfer = plant::TransferModel());
 
   // 1 ms: 10 plant steps, then one PLC scan.
   void scan();

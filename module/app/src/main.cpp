@@ -88,12 +88,11 @@ int run(std::span<const char* const> args) {
 
   aldex::plant::FaultInjector faults =
       aldex::plant::makeFaults(options.faults, config.time.settings.seed);
-  aldex::plant::TransferModel transfer(aldex::plant::loadTransferParams(config.robotParams),
-                                       config.time.settings.seed);
+  const aldex::plant::TransferModel transfer(aldex::plant::loadTransferParams(config.robotParams),
+                                             config.time.settings.seed);
   // On the heap: too big for the stack.
-  const auto app = std::make_unique<aldex::app::ModuleApp>(io.map, std::move(interlocks),
-                                                           config.time.settings.mode,
-                                                           std::move(faults), std::move(transfer));
+  const auto app = std::make_unique<aldex::app::ModuleApp>(
+      io.map, std::move(interlocks), config.time.settings.mode, std::move(faults), transfer);
   if (!app->loadRecipe(recipe.recipe)) throw std::runtime_error("cannot load the recipe");
   aldex::ipc::FrameServer commands(config.commandPort);
   aldex::ipc::FrameServer states(config.statePort);

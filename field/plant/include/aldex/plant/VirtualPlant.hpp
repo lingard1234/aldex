@@ -54,8 +54,8 @@ public:
   }};
 
   VirtualPlant() = default;
-  explicit VirtualPlant(FaultInjector faults, TransferModel transfer = TransferModel())
-      : faults_(std::move(faults)), transfer_(std::move(transfer)) {
+  explicit VirtualPlant(FaultInjector faults, const TransferModel& transfer = TransferModel())
+      : faults_(std::move(faults)), transfer_(transfer) {
     out_.transfer = transfer_.read();
   }
 

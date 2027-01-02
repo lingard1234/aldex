@@ -19,6 +19,7 @@
 | W2 | 물리 모델, 센서 프로필 (PLT-01, 02, 05) | [`plant_plan_test.cpp`](../field/plant/tests/plant_plan_test.cpp) | 29 (28 구현) |
 | W2 | 고장 주입기 (PLT-06의 1, 3) | [`fault_injector_test.cpp`](../field/plant/tests/fault_injector_test.cpp) | 13 (구현) |
 | W2 | 고장 시나리오, 랜덤 고장, Module 연결 (PLT-06의 2, 4) | [`fault_scenario_test.cpp`](../field/plant/tests/fault_scenario_test.cpp), [`options_test.cpp`](../module/app/tests/options_test.cpp) | 14 (구현) |
+| W2 | 로봇, 로드락 모델과 Module 연결 (PLT-03) | [`transfer_model_test.cpp`](../field/plant/tests/transfer_model_test.cpp), [`transfer_io_test.cpp`](../field/plc/tests/transfer_io_test.cpp), [`wafer_transfer_test.cpp`](../module/app/tests/wafer_transfer_test.cpp) | 26 (구현) |
 | W2 | 가상 시간, 배속, 로그 헤더 (PLT-04의 1, 3, 4) | [`time_mode_test.cpp`](../field/plc/tests/time_mode_test.cpp) | 6 (구현) |
 | W2 | 실제 시간 모드 (PLT-04의 2) | [`realtime_test.cpp`](../field/plc/tests/realtime_test.cpp) | 6 (구현) |
 | W2 | 레시피 변환과 실행 (PMC-01) | [`recipe_test.cpp`](../module/pmc/tests/recipe_test.cpp), [`recipe_run_test.cpp`](../module/app/tests/recipe_run_test.cpp) | 27 (구현) |

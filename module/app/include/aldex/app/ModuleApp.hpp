@@ -36,7 +36,7 @@ public:
   // Realtime starts the plant and PLC threads here, so the faults must be known by now.
   ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks,
             plant::TimeMode mode = plant::TimeMode::Virtual, plant::FaultInjector faults = {},
-            plant::TransferModel transfer = plant::TransferModel());
+            const plant::TransferModel& transfer = plant::TransferModel());
 
   // Replaces the default recipe. False while a wafer is processed.
   [[nodiscard]] bool loadRecipe(const pmc::ConvertedRecipe& recipe) {
