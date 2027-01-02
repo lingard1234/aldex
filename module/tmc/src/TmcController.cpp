@@ -174,9 +174,11 @@ bool TmcController::setGate(const Arm& arm, Station station, bool open, bool cha
     Lock& lock = locks_.at(static_cast<std::size_t>(station.index));
     (&arm == &arms_[kAtm] ? lock.doorOpen : lock.gateOpen) = open;
   } else {
-    // PM1 agreed when the move was accepted, but that may have changed since (DISABLE). An open
-    // gate stays open without it, because the arm may be inside.
-    chamberGateOpen_ = open && (chamberGateAllowed || isGateOpen(arm, station));
+    // PM1 agreed when the move was accepted, but that may have changed since (DISABLE). A gate that
+    // this controller opened stays open without it, because the arm may be inside.
+    chamberGateOpen_ =
+        open && (chamberGateAllowed || (chamberGateOpen_ && isGateOpen(arm, station)));
+    if (open && !chamberGateOpen_) return false;
   }
   return isGateOpen(arm, station) == open;
 }
