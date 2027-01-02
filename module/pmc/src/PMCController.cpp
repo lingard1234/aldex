@@ -6,7 +6,7 @@
 
 namespace aldex::pmc {
 
-PMCController::PMCController(std::string module, TagService& tags, const FdcParams& fdc)
+PMCController::PMCController(std::string module, TagService& tags)
     : module_(std::move(module)),
       tags_(tags),
       heaterPv_(module_ + ".Heater.TempPV"),
@@ -14,7 +14,6 @@ PMCController::PMCController(std::string module, TagService& tags, const FdcPara
       pressure_(module_ + ".Chamber.Pressure"),
       gateClosed_(module_ + ".Gate.Closed"),
       executor_(module_, tags_),
-      fdc_(fdc),
       alarms_([this](const AlarmRecord&) { return causeGone(); }) {
   // Retrying every tick would never help, so refuse to start.
   if (!tags_.fits(heaterSv_, ctx_.heaterSetC)) {
@@ -23,12 +22,13 @@ PMCController::PMCController(std::string module, TagService& tags, const FdcPara
   executor_.load(convertRecipe({}).recipe.table);
 }
 
-bool PMCController::loadRecipe(const ConvertedRecipe& recipe) {
+bool PMCController::loadRecipe(const ConvertedRecipe& recipe, const FdcParams& fdc) {
   if (machine_.state() != PMState::Idle && machine_.state() != PMState::Disabled) return false;
   if (recipe.table.stepCount < 1) return false;  // ALD would never end
   params_ = recipe.params;
   machine_.setParams(params_);
   executor_.load(recipe.table);
+  fdc_.setParams(fdc);
   return true;
 }
 
@@ -55,6 +55,7 @@ void PMCController::tick(int dtMs) {
   const PMState before = machine_.state();
 
   const Alarm alarm = machine_.onTickMs(dtMs, ctx_);
+  if (alarm == Alarm::MissingPulse) ctx_.valveBroken = true;
   if (alarm != Alarm::None) raise(alarm, detailOf(alarm));
   if (machine_.state() != before) onStateChange(before);
   runPulses(before);
@@ -69,13 +70,23 @@ void PMCController::samplePulses() {
                                     .running = executor_.running(),
                                     .valves = executor_.valves(),
                                     .cyclesDone = ctx_.cyclesDone});
+  const int missedBefore = ctx_.consecutiveMissedPulses;
   ctx_.consecutiveMissedPulses = fdc_.consecutiveMissed();
+  if (!fdc_.valveSuspect()) ctx_.valveBroken = false;
   if (w.code != Alarm::None) raise(w.code, w.detail);
+
+  // In ALD the state machine raises MP-01 and aborts. Spec 2.1 lets SEASON and MONITOR go on.
+  if (machine_.state() != PMState::Ald && missedBefore < params_.missingPulseLimit &&
+      ctx_.consecutiveMissedPulses >= params_.missingPulseLimit) {
+    ctx_.valveBroken = true;
+    raise(Alarm::MissingPulse, fdc_.lastMissed());
+  }
 }
 
 void PMCController::onStateChange(PMState before) {
   const PMState state = machine_.state();
-  if (machine_.outputs().runAldCycles) {
+  // HEAT too: a wafer aborted before its ALD must not show the pulses of the last one.
+  if (machine_.outputs().runAldCycles || state == PMState::Heat) {
     fdc_.startRun();
   } else {
     fdc_.discardPulse();
@@ -130,7 +141,7 @@ bool PMCController::leaking() const noexcept {
 // Spec 4.2: fault, leak, stuck valve, HOLD and LKHOLD are all gone.
 bool PMCController::causeGone() const noexcept {
   const PMState state = machine_.state();
-  return !ctx_.faultActive && !ctx_.heaterFault && !leaking() && !fdc_.valveSuspect() &&
+  return !ctx_.faultActive && !ctx_.heaterFault && !leaking() && !ctx_.valveBroken &&
          state != PMState::Hold && state != PMState::LkHold;
 }
 

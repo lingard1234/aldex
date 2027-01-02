@@ -39,7 +39,9 @@ CmdResult PMStateMachine::onCommand(Cmd c, const Context& ctx) {
       if (s_ == PMState::MonWait) return CmdResult::no(Reason::WaitApproval);
       if (s_ != PMState::Disabled) return CmdResult::no(Reason::NotIdle);
       if (ctx.waferInside) return CmdResult::no(Reason::WaferInside);
-      if (ctx.faultActive || ctx.leakPresent) return CmdResult::no(Reason::FaultActive);
+      if (ctx.faultActive || ctx.leakPresent || ctx.valveBroken) {
+        return CmdResult::no(Reason::FaultActive);
+      }
       if (ctx.cleanRequired || requalRequired_) return CmdResult::no(Reason::CleanRequired);
       enter(PMState::Idle);
       return CmdResult::ok();

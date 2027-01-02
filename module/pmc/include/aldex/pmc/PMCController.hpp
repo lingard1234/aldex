@@ -26,9 +26,8 @@ struct PmSnapshot {
 class PMCController {
 public:
   // module is the tag prefix, e.g. "PM1". tags must outlive the controller.
-  // Without a golden in fdc no pulse is judged.
   // Throws std::invalid_argument if the IO map cannot hold the heater setpoint.
-  PMCController(std::string module, TagService& tags, const FdcParams& fdc = {});
+  PMCController(std::string module, TagService& tags);
   // The alarm manager asks this object whether a cause is gone.
   PMCController(const PMCController&) = delete;
   PMCController& operator=(const PMCController&) = delete;
@@ -39,7 +38,9 @@ public:
   CmdResult handle(Cmd c);
   // Starts with the default ProcessRecipe. Refused for a recipe that failed to convert, and while a
   // wafer is processed or a PM is going on, so a running recipe never changes.
-  [[nodiscard]] bool loadRecipe(const ConvertedRecipe& recipe);
+  // fdc holds what this PM measures with exactly this recipe: the pulse times change dP. Without a
+  // golden no pulse is judged.
+  [[nodiscard]] bool loadRecipe(const ConvertedRecipe& recipe, const FdcParams& fdc = {});
   // From whoever moves the wafers: the TMC (W5).
   void setWaferInside(bool inside) noexcept { ctx_.waferInside = inside; }
   // Every 10 ms, after TagService::poll().

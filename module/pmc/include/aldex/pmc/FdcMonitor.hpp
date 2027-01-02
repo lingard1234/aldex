@@ -65,6 +65,9 @@ public:
   FdcMonitor() = default;
   explicit FdcMonitor(const FdcParams& params) : p_(params) {}
 
+  // For the next run. Keeps the throttle valve baseline.
+  void setParams(const FdcParams& params) noexcept { p_ = params; }
+
   // Before the first pulse of a wafer, SEASON or MONITOR.
   void startRun() noexcept;
   // Every tick, also between pulses: the last sample before a pulse is its base. Steps shorter than

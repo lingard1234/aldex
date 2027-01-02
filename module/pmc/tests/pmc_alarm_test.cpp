@@ -11,6 +11,7 @@
 #include "aldex/common/PlcMemory.hpp"
 #include "aldex/common/SimDriver.hpp"
 #include "aldex/pmc/PMCController.hpp"
+#include "aldex/pmc/Recipe.hpp"
 #include "aldex/pmc/TagService.hpp"
 
 using namespace aldex;
@@ -27,7 +28,8 @@ protected:
     driver_ = std::make_unique<common::SimDriver>(plc_);
     ASSERT_EQ(driver_->connect(), common::PlcStatus::Ok);
     tags_ = std::make_unique<TagService>(io_.map, *driver_);
-    pm_ = std::make_unique<PMCController>("PM1", *tags_, FdcParams{.goldenTorr = {0.314, 0.261}});
+    pm_ = std::make_unique<PMCController>("PM1", *tags_);
+    ASSERT_TRUE(pm_->loadRecipe(convertRecipe({}).recipe, {.goldenTorr = {0.314, 0.261}}));
     plc("PM1.Heater.TempPV", 300.0);
     plc("PM1.Gate.Closed", 1.0);
     plc("PM1.Chamber.Pressure", 0.02);
@@ -118,10 +120,12 @@ TEST_F(PmcAlarm, MissingPulseIsClearedOnlyAfterAGoodPulse) {
   tick();
   ASSERT_EQ(state(), PMState::Disabled);
   EXPECT_EQ(pm_->clearAlarm(id, "kim"), AlarmReply::CauseRemains);
+  EXPECT_EQ(pm_->handle(Cmd::Enable).reason, Reason::FaultActive);
 
   ASSERT_TRUE(pm_->handle(Cmd::StartPm).accepted);
   for (int i = 0; i < 10'000 && state() != PMState::Season; ++i) tick();
   ASSERT_EQ(state(), PMState::Season);
+  pressure(1.0);
   tick();
   plc("PM1.Pulse.State", 1);
   pulse(0, 0.314, 0);
@@ -207,4 +211,80 @@ TEST_F(PmcAlarm, UnloadWaitIsRecordedForTheSystem) {
   EXPECT_EQ(pm_->alarms().records()[0].code, Alarm::UnloadWaitTooLong);
   EXPECT_EQ(pm_->alarms().records()[0].module, "SYSTEM");
   EXPECT_FALSE(pm_->alarms().anyActive());
+}
+
+// One miss is a warning only. It must not keep other alarms from being cleared.
+TEST_F(PmcAlarm, OneMissDoesNotBlockClearingAnotherAlarm) {
+  runToAld();
+  pulse(0, 0.314, 0);
+  pulse(2, 0.0, 0);
+  plc("PM1.Pulse.Cycle", 40);
+  plc("PM1.Pulse.State", 2);
+  tick();
+  ASSERT_EQ(state(), PMState::Post);
+  pressure(0.06);
+  for (int i = 0; i < 10'000 && state() != PMState::Hold; ++i) tick();
+  ASSERT_EQ(state(), PMState::Hold);
+  const std::uint32_t id = pm_->alarms().records().back().id;
+  ASSERT_EQ(pm_->ackAlarm(id, "kim"), AlarmReply::Ok);
+  pressure(0.02);
+  tick();
+  EXPECT_EQ(pm_->clearAlarm(id, "kim"), AlarmReply::Ok);
+}
+
+// Spec 2.1 has no way out of SEASON for this, but it must not go unnoticed.
+TEST_F(PmcAlarm, ValveStillStuckInSeasonRaisesTheAlarm) {
+  ASSERT_TRUE(pm_->handle(Cmd::Disable).accepted);
+  ASSERT_TRUE(pm_->handle(Cmd::StartPm).accepted);
+  for (int i = 0; i < 10'000 && state() != PMState::Season; ++i) tick();
+  ASSERT_EQ(state(), PMState::Season);
+  pressure(1.0);
+  tick();
+  plc("PM1.Pulse.State", 1);
+  pulse(0, 0.0, 0);
+  pulse(2, 0.261, 0);
+  EXPECT_FALSE(pm_->alarms().anyActive());
+  for (int cycle = 1; cycle < 4; ++cycle) {
+    pulse(0, 0.0, cycle);
+    pulse(2, 0.261, cycle);
+  }
+  EXPECT_EQ(state(), PMState::Season);
+  const auto& records = pm_->alarms().records();
+  ASSERT_EQ(records.size(), 2U);
+  EXPECT_EQ(records[1].code, Alarm::MissingPulse);
+  EXPECT_EQ(records[1].detail.cycle, 2);
+  EXPECT_EQ(records[1].count, 1);
+  ASSERT_EQ(pm_->ackAlarm(records[1].id, "kim"), AlarmReply::Ok);
+  EXPECT_EQ(pm_->clearAlarm(records[1].id, "kim"), AlarmReply::CauseRemains);
+}
+
+TEST_F(PmcAlarm, WaferAbortedBeforeAldHasNoPulses) {
+  runToAld();
+  pulse(0, 0.314, 0);
+  pulse(2, 0.261, 0);
+  plc("PM1.Pulse.Cycle", 40);
+  plc("PM1.Pulse.State", 2);
+  pressure(0.02);
+  for (int i = 0; i < 10'000 && state() != PMState::Done; ++i) tick();
+  EXPECT_EQ(pm_->waferFdc().dp[0].count, 1);
+  pm_->setWaferInside(false);
+  tick();
+  pm_->setWaferInside(true);
+  ASSERT_TRUE(pm_->handle(Cmd::Run).accepted);
+  ASSERT_TRUE(pm_->handle(Cmd::Abort).accepted);
+  for (int i = 0; i < 10'000 && state() != PMState::Done; ++i) tick();
+  ASSERT_EQ(state(), PMState::Done);
+  EXPECT_EQ(pm_->waferFdc().dp[0].count, 0);
+}
+
+// Other pulse times give another dP, so the golden of the last recipe does not apply.
+TEST_F(PmcAlarm, RecipeWithoutAGoldenIsNotJudged) {
+  ASSERT_TRUE(pm_->loadRecipe(convertRecipe({}).recipe));
+  runToAld();
+  for (int cycle = 0; cycle < 3; ++cycle) {
+    pulse(0, 0.0, cycle);
+    pulse(2, 0.0, cycle);
+  }
+  EXPECT_EQ(state(), PMState::Ald);
+  EXPECT_TRUE(pm_->alarms().records().empty());
 }

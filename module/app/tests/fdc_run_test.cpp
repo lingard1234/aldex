@@ -17,6 +17,7 @@
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/plc/SoftPlc.hpp"
 #include "aldex/pmc/PMCController.hpp"
+#include "aldex/pmc/Recipe.hpp"
 #include "aldex/pmc/TagService.hpp"
 
 using namespace aldex;
@@ -36,7 +37,8 @@ public:
         plc_(map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML)),
         driver_(plc_.memory()),
         tags_(map, driver_),
-        pm("PM1", tags_, fdc) {
+        pm("PM1", tags_) {
+    EXPECT_TRUE(pm.loadRecipe(pmc::convertRecipe({}).recipe, fdc));
     EXPECT_EQ(driver_.connect(), common::PlcStatus::Ok);
   }
 
