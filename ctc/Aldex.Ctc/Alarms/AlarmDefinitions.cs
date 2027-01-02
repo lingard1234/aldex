@@ -38,7 +38,7 @@ public sealed class AlarmDefinitions
 
     public static AlarmDefinitions Load(string file) => Parse(File.ReadAllText(file));
 
-    /// <summary>Throws YamlException for a definition that is incomplete or there twice, and for a file without any.</summary>
+    /// <summary>Throws YamlException for a definition that is incomplete, wrong or there twice, and for a file without any.</summary>
     public static AlarmDefinitions Parse(string yaml)
     {
         var byCode = new DeserializerBuilder()
@@ -53,6 +53,9 @@ public sealed class AlarmDefinitions
         {
             if (definition is not { Name: not null, Actions: not null, Guide: not null })
                 throw new YamlException($"alarm {code} is incomplete");
+            // A number is read as an enum value even if there is none for it.
+            if (!Enum.IsDefined(definition.Grade) || !definition.Actions.All(Enum.IsDefined))
+                throw new YamlException($"alarm {code} has an unknown grade or action");
         }
         return new AlarmDefinitions(byCode);
     }

@@ -87,6 +87,8 @@ public class AlarmTests
     [InlineData("A: {name: n, grade: alarm, actions: []}")]
     [InlineData("A: {name: n, grade: bad, actions: [], guide: g}")]
     [InlineData("A: {name: n, grade: alarm, actions: [fly], guide: g}")]
+    [InlineData("A: {name: n, grade: -1, actions: [], guide: g}")]
+    [InlineData("A: {name: n, grade: alarm, actions: [hold, 7], guide: g}")]
     [InlineData("A: {name: n, grade: alarm, actions: null, guide: g}")]
     [InlineData("A: {name: null, grade: alarm, actions: [], guide: g}")]
     [InlineData("A: {name: n, grade: alarm, actions: [], guide: }")]
@@ -154,6 +156,29 @@ public class AlarmTests
         _book.Apply(FromPm(1, "PM-PD-01", 0, AlarmState.Acked));
         var changed = Assert.Single(_book.ChangedSince(revision).Entries);
         Assert.Equal((first[0].Id, AlarmState.Acked), (changed.Id, changed.State));
+    }
+
+    // Otherwise the MMI would keep showing the alarm as active.
+    [Fact]
+    public void ChangedSince_FullHistoryKeepsTheAlarmThatWasJustClosed()
+    {
+        _book.Raise("SCH-DL-01", "the oldest, active");
+        for (var i = 0; i < 9_999; i++)
+        {
+            _now += TimeSpan.FromSeconds(1);
+            _book.Raise("SCH-FB-01", "recorded");
+        }
+        var (all, revision) = _book.ChangedSince(0);
+        Assert.Equal(10_000, all.Count);
+        var id = Get("SCH-DL-01").Id;
+        Assert.Equal("OK", Send(id, "ACK"));
+        Assert.Equal("OK", Send(id, "CLEAR"));
+
+        _now += TimeSpan.FromSeconds(1);
+        _book.Raise("SCH-FB-01", "one more");
+
+        Assert.Contains(_book.ChangedSince(revision).Entries, e => e.Id == id && e.State == AlarmState.Cleared);
+        Assert.Equal(10_000, All.Count);
     }
 
     [Fact]

@@ -173,7 +173,8 @@ public sealed class AlarmBook(AlarmDefinitions definitions, Func<TimeSpan> now)
 
     private void Add(string? source, uint sourceId, AlarmEntry entry, long run = 0)
     {
-        if (_slots.Count >= MaxHistory && _slots.FindIndex(s => !s.Entry.IsActive) is >= 0 and var oldest) _slots.RemoveAt(oldest);
+        // The one that changed longest ago: an old alarm that was just closed has not been sent to the MMI yet.
+        if (_slots.Count >= MaxHistory && _slots.Where(s => !s.Entry.IsActive).MinBy(s => s.Revision) is { } oldest) _slots.Remove(oldest);
         _slots.Add(new Slot { Source = source, Run = run, SourceId = sourceId, Entry = entry, Revision = ++_revision });
     }
 
