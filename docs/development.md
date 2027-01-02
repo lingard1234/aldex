@@ -43,7 +43,7 @@ ctest --test-dir build -R Acceptance --output-on-failure
 | `module.io_map` | PLC 태그 목록. 설정 파일 기준 경로 |
 | `module.timing_profile` | 밸브와 레시피 프로파일이 있는 파일. 설정 파일 기준 경로 |
 | `module.plant_params` | 가상 장비의 물리 값([`pm_v1.yaml`](../field/plant/pm_v1.yaml)). 설정 파일 기준 경로 |
-| `module.recipe` | 쓸 레시피 이름. `fast_simulation`이나 `reference_ald` |
+| `module.recipe` | 쓸 레시피 이름. `fast_simulation`이나 `reference_ald`. 그 레시피에 PM1의 골든(`golden_dp_torr`, 정상 펄스의 압력 상승)이 있으면 빠진 펄스를 감지하고, 없으면 경고를 남기고 감지하지 않는다 |
 | `module.interlocks` | 하드 인터락 표([`interlocks.yaml`](../field/plc/interlocks.yaml)). 설정 파일 기준 경로. 표를 못 읽거나 CRC가 다르면 Module은 켜지지만 게이트, ALD 밸브, 히터가 모두 꺼진 채로 있다 |
 | `module.command_port`, `module.state_port` | Module이 여는 포트. CTC도 이 값으로 연결 |
 | `module.state_period_ms` | Module이 CTC로 상태를 보내는 주기 (명세 100 ms). 시뮬레이션 시간 기준이라 10배속이면 실제로는 10 ms마다 보낸다 |
@@ -54,6 +54,12 @@ ctest --test-dir build -R Acceptance --output-on-failure
 | `ctc.mmi_state_period_ms` | CTC가 MMI로 상태를 보내는 주기 (명세 100 ms) |
 | `ctc.module_retry_ms`, `mmi.ctc_retry_ms` | 끊겼을 때 다시 연결하는 간격 |
 | `ctc.module_reply_timeout_ms` | 명령 응답을 기다리는 시간 |
+
+- Module은 알람과 경고가 생길 때마다 한 줄을 출력합니다. 시뮬레이션 시각, 모듈, 코드, 잰 값과 기준, 한 조치 순서입니다. 같은 알람이 켜진 채로 반복되면 처음 한 번만 나옵니다.
+
+  ```
+  ALARM t=16.010s PM1 PM-GI-01 chamber above the transfer module: 65.846 Torr, TM 0.100 Torr | action: DISABLE
+  ```
 
 - 키를 추가할 때는 읽는 프로그램의 `Config`에 넣습니다. 기본값은 두지 않습니다. 빠진 키가 있으면 시작하지 않고, 테스트가 이 파일을 읽으므로 CI도 실패합니다.
 - 0.1 ms, 1 ms, 10 ms 주기는 설정으로 빼지 않았습니다. 설계에서 정한 값이고, 바뀌면 같은 입력에 다른 결과가 나옵니다.
