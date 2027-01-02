@@ -32,6 +32,9 @@ struct ChamberFacts {
   double flowErrorSccm = 0.0;    // the most all healthy MFCs together are off
   double valveOpenMs = 0.0;      // the slowest healthy ALD valve
   double valveCloseMs = 0.0;
+  // How far power, capacity, resistance, volume and pumping may each be off, as a share. A balance
+  // that such an error explains is not a fault.
+  double tolerance = 0.0;
 };
 
 // A signal outside its range. ms is when it could first be told, which is later than the fault by

@@ -117,8 +117,7 @@ constexpr std::size_t kHeatWindowMs = 2'000;
 constexpr std::size_t kHeatStepMs = 100;
 constexpr std::size_t kHeatEdgeMs = 200;  // averaged at both ends for the slope
 constexpr double kMinHeatW = 200.0;       // less says nothing about the heater
-constexpr double kLostShare = 0.10;
-constexpr double kLostW = 100.0;  // a sensor that is 10 C off looks like 50 W
+constexpr double kLostW = 100.0;          // a sensor that is 10 C off looks like 50 W
 constexpr double kOpenShare = 0.8;
 
 // Heat balance: commanded power = heat kept + heat lost to the surroundings.
@@ -143,10 +142,12 @@ void findHeater(const Frames& frames, const ChamberFacts& facts, const Sums& tem
     const double perS =
         (temperature.mean(to - kHeatEdgeMs, to) - temperature.mean(from, from + kHeatEdgeMs)) /
         (static_cast<double>(kHeatWindowMs - kHeatEdgeMs) / 1000.0);
-    const double foundW = facts.heatCapacityJPerK * perS +
-                          (temperature.mean(from, to) - facts.ambientC) / facts.heatResistanceKPerW;
-    const double lostW = inW - foundW;
-    if (lostW <= std::max(kLostW, kLostShare * inW)) continue;
+    const double keptW = facts.heatCapacityJPerK * perS;
+    const double leavingW =
+        (temperature.mean(from, to) - facts.ambientC) / facts.heatResistanceKPerW;
+    const double lostW = inW - keptW - leavingW;
+    // Every term may be off, and in the worst case all in the same direction.
+    if (lostW <= kLostW + facts.tolerance * (inW + std::abs(keptW) + std::abs(leavingW))) continue;
     if (!first) {
       first = Deviation{.ms = frames[to - 1].ms,
                         .fromStart = from == delay,
@@ -253,8 +254,11 @@ void findGas(const Frames& frames, const ChamberFacts& facts, std::vector<Deviat
     }
     const double inSccm = commandedSccm(frames[from]);
     const double keptSccm = (frames[to].chamberTorr - frames[from].chamberTorr) * sccmPerTorrStep;
-    const double extraSccm = keptSccm + pumped.mean(from, to + 1) - inSccm;
-    if (std::abs(extraSccm) <= limit) continue;
+    const double pumpedSccm = pumped.mean(from, to + 1);
+    const double extraSccm = keptSccm + pumpedSccm - inSccm;
+    if (std::abs(extraSccm) <= limit + facts.tolerance * (std::abs(keptSccm) + pumpedSccm)) {
+      continue;
+    }
     if (!first) {
       tooMuch = extraSccm > 0.0;
       first = Deviation{.ms = frames[to].ms,

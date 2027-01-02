@@ -13,6 +13,10 @@
 
 namespace aldex::plc {
 
+// Here the facts come from the model and are exact. On a real chamber they have to be measured, and
+// 5 % is what the rules allow for that.
+inline constexpr double kFactsTolerance = 0.05;
+
 [[nodiscard]] common::ChamberFacts chamberFacts(const plant::PlantParams& params);
 
 // "VALVE_SLOW ALD1", "ROBOT_TIMEOUT VTM": the name a cause report uses for this fault.

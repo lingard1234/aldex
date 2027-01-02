@@ -423,6 +423,56 @@ TEST(BBX04, NoSignalOutOfRangeIsReportedAsUnknown) {
   }
 }
 
+// Every pattern of too high and too low. Nobody can measure a chamber exactly.
+std::vector<common::ChamberFacts> factsOffBy(double share) {
+  std::vector<common::ChamberFacts> all;
+  for (unsigned pattern = 0; pattern < 32; ++pattern) {
+    const auto factor = [&](unsigned bit) {
+      return (pattern & (1U << bit)) != 0 ? 1.0 + share : 1.0 - share;
+    };
+    common::ChamberFacts facts = BlackBoxRun::facts();
+    facts.heaterPowerW *= factor(0);
+    facts.heatCapacityJPerK *= factor(1);
+    facts.heatResistanceKPerW *= factor(2);
+    facts.volumeL *= factor(3);
+    for (auto& p : facts.pumping) p.litersPerS *= factor(4);
+    all.push_back(std::move(facts));
+  }
+  return all;
+}
+
+TEST(BBX04, FactsThatAreFivePercentOffBlameNoHealthyPart) {
+  BlackBoxRun run({});
+  for (const std::int64_t ms : {12'000, 200'000}) {
+    const common::BlackBoxDump dump = run.alarmAt(ms);
+    for (const common::ChamberFacts& facts : factsOffBy(0.05)) {
+      const common::CauseReport report = common::explain(dump, facts);
+      ASSERT_TRUE(report.suspects.empty()) << common::toText(report);
+    }
+    run.write("PC.Alarm.Number", 0.0);
+  }
+}
+
+// PID keeps the temperature, so only the balance shows a worn heater: the hardest one to keep.
+TEST(BBX04, FactsThatAreFivePercentOffStillShowTheFault) {
+  for (const plant::FaultRequest& fault :
+       {plant::FaultRequest{.kind = FaultKind::HeaterWorn,
+                            .startNs = 191'000 * kMsNs,
+                            .strength = plant::kWornHeaterLoss},
+        plant::FaultRequest{.kind = FaultKind::PumpStop, .startNs = 191'000 * kMsNs},
+        plant::FaultRequest{
+            .kind = FaultKind::Leak, .startNs = 191'000 * kMsNs, .strength = 100.0}}) {
+    BlackBoxRun run(inject({fault}));
+    const common::BlackBoxDump dump = run.alarmAt(199'000);
+    for (const common::ChamberFacts& facts : factsOffBy(0.05)) {
+      const common::CauseReport report = common::explain(dump, facts);
+      ASSERT_EQ(plc::grade(report, run.faults().labels()), plc::Grade::First)
+          << plc::causeName(run.faults().labels()[0]) << '\n'
+          << common::toText(report);
+    }
+  }
+}
+
 // E18 in small: every kind once, with the alarm raised by hand 6 s after the fault. How often it is
 // right with other strengths, other moments and the real alarms is measured by `make exp E=E18`.
 TEST(BBX04, FirstCauseMatchesTheInjectedFault) {

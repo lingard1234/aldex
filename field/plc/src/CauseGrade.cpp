@@ -18,6 +18,7 @@ common::ChamberFacts chamberFacts(const plant::PlantParams& params) {
       .flowErrorSccm = 2.0 * chamber.mfc.accuracySccm,
       .valveOpenMs = chamber.valve.openMs + chamber.valve.spreadMs,
       .valveCloseMs = chamber.valve.closeMs + chamber.valve.spreadMs,
+      .tolerance = kFactsTolerance,
   };
   for (const plant::ConductancePoint& p : chamber.conductance) {
     facts.pumping.push_back({.throttlePct = p.openingPct, .litersPerS = p.litersPerS});
