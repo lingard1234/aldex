@@ -20,6 +20,7 @@
 #include "aldex/ipc/FrameServer.hpp"
 #include "aldex/plant/FaultScenario.hpp"
 #include "aldex/plant/TimeMode.hpp"
+#include "aldex/plant/TransferModel.hpp"
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/pmc/Recipe.hpp"
 
@@ -39,6 +40,23 @@ void printTiming(const aldex::plc::RealtimeReport& r) {
             << " deadline_misses=" << r.scan.deadlineMisses
             << " lock_wait_max_us=" << r.lockWaitMaxUs << '\n'
             << std::flush;
+}
+
+void printTransfers(const aldex::tmc::TmcController::Events& events) {
+  using aldex::tmc::TmcEventKind;
+  for (const aldex::tmc::TmcEvent& event : events) {
+    if (event.kind == TmcEventKind::None) continue;
+    std::cout << "Module: " << event.unit;
+    if (event.kind == TmcEventKind::Alarm) {
+      std::cout << " ALARM " << event.alarm;
+    } else {
+      std::cout << (event.kind == TmcEventKind::Moved    ? " MOVE"
+                    : event.kind == TmcEventKind::Pumped ? " PUMP"
+                                                         : " VENT")
+                << " done ms=" << event.elapsedMs;
+    }
+    std::cout << '\n' << std::flush;
+  }
 }
 
 int run(std::span<const char* const> args) {
@@ -70,9 +88,12 @@ int run(std::span<const char* const> args) {
 
   aldex::plant::FaultInjector faults =
       aldex::plant::makeFaults(options.faults, config.time.settings.seed);
+  aldex::plant::TransferModel transfer(aldex::plant::loadTransferParams(config.robotParams),
+                                       config.time.settings.seed);
   // On the heap: too big for the stack.
-  const auto app = std::make_unique<aldex::app::ModuleApp>(
-      io.map, std::move(interlocks), config.time.settings.mode, std::move(faults));
+  const auto app = std::make_unique<aldex::app::ModuleApp>(io.map, std::move(interlocks),
+                                                           config.time.settings.mode,
+                                                           std::move(faults), std::move(transfer));
   if (!app->loadRecipe(recipe.recipe)) throw std::runtime_error("cannot load the recipe");
   aldex::ipc::FrameServer commands(config.commandPort);
   aldex::ipc::FrameServer states(config.statePort);
@@ -82,8 +103,9 @@ int run(std::span<const char* const> args) {
   // Opened before the run, so a path that cannot be written does not cost a whole run.
   std::ofstream labels;
   if (options.labels) {
-    const std::array inputs{options.config, options.scenario.value_or(""), config.ioMap,
-                            config.timingProfile, config.interlocks};
+    const std::array inputs{options.config,    options.scenario.value_or(""),
+                            config.ioMap,      config.timingProfile,
+                            config.interlocks, config.robotParams};
     aldex::app::requireNotAnInput(*options.labels, inputs);
     labels.open(*options.labels);
     if (!labels) throw std::runtime_error("cannot write " + options.labels->string());
@@ -101,6 +123,7 @@ int run(std::span<const char* const> args) {
   auto next = std::chrono::steady_clock::now();
   for (std::uint32_t tick = 0; stopRequested == 0; ++tick) {
     app->tick();
+    printTransfers(app->transferEvents());
     commands.service([&](const aldex::ipc::Frame& frame) { return app->handle(frame); });
     states.service([](const aldex::ipc::Frame&) { return aldex::ipc::Bytes{}; });
     if (tick % ticksPerState == 0) {

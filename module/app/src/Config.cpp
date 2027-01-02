@@ -54,6 +54,7 @@ Config loadConfig(const std::filesystem::path& file) {
                   .timingProfile = file.parent_path() / read<std::string>(module, "timing_profile"),
                   .recipe = read<std::string>(module, "recipe"),
                   .interlocks = file.parent_path() / read<std::string>(module, "interlocks"),
+                  .robotParams = file.parent_path() / read<std::string>(module, "robot_params"),
                   .commandPort = readPort(module, "command_port"),
                   .statePort = readPort(module, "state_port"),
                   .statePeriodMs = read<int>(module, "state_period_ms"),

@@ -49,12 +49,14 @@ TEST(Config, RepositoryConfigIsValid) {
       aldex::pmc::convertRecipe(aldex::pmc::loadProcessRecipe(config.timingProfile, config.recipe))
           .ok());
   EXPECT_TRUE(std::filesystem::exists(config.interlocks)) << config.interlocks;
+  EXPECT_TRUE(std::filesystem::exists(config.robotParams)) << config.robotParams;
   EXPECT_NE(config.commandPort, config.statePort);
 }
 
 TEST(Config, ErrorNamesTheKey) {
   const std::string good =
       "module: {io_map: a.csv, timing_profile: t.yaml, recipe: r, interlocks: b.yaml, "
+      "robot_params: p.yaml, "
       "command_port: 1, state_port: 2, state_period_ms: 100, "
       "time_mode: virtual, speed: 10, seed: 42}";
   EXPECT_EQ(errorOf(good), "");
@@ -65,6 +67,8 @@ TEST(Config, ErrorNamesTheKey) {
   EXPECT_NE(replaced("state_port: 2", "x: 2").find("module.state_port is missing"),
             std::string::npos);
   EXPECT_NE(replaced("interlocks: b.yaml", "x: 1").find("module.interlocks is missing"),
+            std::string::npos);
+  EXPECT_NE(replaced("robot_params: p.yaml", "x: 1").find("module.robot_params is missing"),
             std::string::npos);
   EXPECT_NE(replaced("command_port: 1", "command_port: 70000").find("module.command_port"),
             std::string::npos);
@@ -85,6 +89,7 @@ TEST(Config, ErrorNamesTheKey) {
 TEST(Config, TimeSettings) {
   const std::string head =
       "module: {io_map: a.csv, timing_profile: t.yaml, recipe: r, interlocks: b.yaml, "
+      "robot_params: p.yaml, "
       "command_port: 1, state_port: 2, state_period_ms: 100, ";
   const Config fast = parse(head + "time_mode: virtual, speed: 100, seed: 18446744073709551615}");
   EXPECT_EQ(fast.time.settings.mode, aldex::plant::TimeMode::Virtual);
