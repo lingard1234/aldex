@@ -3,7 +3,7 @@
         xmlns:core="using:Aldex.Mmi.Core"
         x:Class="Aldex.Mmi.MainWindow"
         x:DataType="core:MainViewModel"
-        Title="ALDex MMI" Width="460" Height="240">
+        Title="ALDex MMI" Width="460" Height="340">
   <StackPanel Margin="24" Spacing="16">
     <DockPanel>
       <TextBlock DockPanel.Dock="Right" Text="{Binding LinkText}" VerticalAlignment="Center" />
@@ -28,6 +28,18 @@
       <Button Content="RUN" Command="{Binding SendAsync}" CommandParameter="RUN" />
       <Button Content="ENABLE" Command="{Binding SendAsync}" CommandParameter="ENABLE" />
       <Button Content="DISABLE" Command="{Binding SendAsync}" CommandParameter="DISABLE" />
+    </StackPanel>
+    <StackPanel Spacing="8" IsEnabled="{Binding CanOperate}">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="LP1 → LLA" Command="{Binding SendTmcAsync}" CommandParameter="MOVE LP1 LLA" />
+        <Button Content="PUMP LLA" Command="{Binding SendTmcAsync}" CommandParameter="PUMP LLA" />
+        <Button Content="LLA → PM1" Command="{Binding SendTmcAsync}" CommandParameter="MOVE LLA PM1" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="PM1 → LLA" Command="{Binding SendTmcAsync}" CommandParameter="MOVE PM1 LLA" />
+        <Button Content="VENT LLA" Command="{Binding SendTmcAsync}" CommandParameter="VENT LLA" />
+        <Button Content="LLA → LP1" Command="{Binding SendTmcAsync}" CommandParameter="MOVE LLA LP1" />
+      </StackPanel>
     </StackPanel>
   </StackPanel>
 </Window>

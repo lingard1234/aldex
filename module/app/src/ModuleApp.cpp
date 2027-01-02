@@ -1,6 +1,7 @@
 #include "aldex/app/ModuleApp.hpp"
 
 #include <array>
+#include <cstddef>
 #include <format>
 #include <optional>
 #include <string>
@@ -21,6 +22,27 @@ constexpr std::array<std::pair<std::string_view, pmc::Cmd>, 7> kCommands{{
     {"GATE_REQ", pmc::Cmd::GateReq},
 }};
 
+// One file holds the geometry of the plant and the taught positions. Teaching errors come with
+// TMC-04.
+tmc::Teaching teach(const plant::TransferParams& params) {
+  const auto positions = [](const std::array<plant::StationParams, 3>& stations) {
+    std::array<tmc::TaughtPosition, 3> out{};
+    for (std::size_t i = 0; i < stations.size(); ++i) {
+      const plant::StationParams& s = stations.at(i);
+      out.at(i) = {
+          .thetaDeg = s.thetaDeg, .extendMm = s.extendMm, .lowZMm = s.lowZMm, .liftMm = s.liftMm};
+    }
+    return out;
+  };
+  tmc::Teaching teaching{.atm = positions(params.atmStations),
+                         .vtm = positions(params.vtmStations),
+                         .slotPitchMm = params.slotPitchMm};
+  for (std::size_t a = 0; a < tmc::kAxes; ++a) {
+    teaching.tolerance.at(a) = params.robot.axes.at(a).tolerance;
+  }
+  return teaching;
+}
+
 }  // namespace
 
 ModuleApp::ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks,
@@ -28,7 +50,8 @@ ModuleApp::ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks,
     : field_(map, std::move(interlocks), std::move(plant)),
       driver_(field_.plc().memory(), &plcLock_),
       tags_(map, driver_),
-      pm1_("PM1", tags_) {
+      pm1_("PM1", tags_),
+      tmc_(tags_, teach(field_.plant().transfer().params())) {
   (void)driver_.connect();  // SimDriver in the same process is always reachable
   if (mode == plant::TimeMode::Realtime) {
     realtime_.emplace(field_.plc(), field_.plant(), plcLock_);
@@ -45,6 +68,10 @@ void ModuleApp::tick() {
   }
   // With SimDriver this cannot fail. PIF-03 / PIF-05 handle a lost PLC.
   (void)tags_.poll();
+  pm1_.setWaferInside(tags_.value("PM1.Wafer.Present") != 0.0);
+  pm1_.setOtherTmGateOpen(tags_.value("LLA.Gate.Closed") == 0.0 ||
+                          tags_.value("LLB.Gate.Closed") == 0.0);
+  transferEvents_ = tmc_.tick(kTickMs, pm1_.handle(pmc::Cmd::GateReq).accepted);
   pm1_.tick(kTickMs);
 }
 
@@ -76,9 +103,20 @@ ipc::Bytes ModuleApp::handle(const ipc::Frame& frame) {
 }
 
 ipc::ReplyMsg ModuleApp::run(const ipc::CommandMsg& msg) {
-  if (msg.module != "PM1") return {.accepted = false, .reason = "UNKNOWN_MODULE"};
+  if (msg.module == "PM1") return runChamber(msg.command);
+  if (msg.module != "TMC") return {.accepted = false, .reason = "UNKNOWN_MODULE"};
+  const pmc::CmdResult gate = pm1_.handle(pmc::Cmd::GateReq);
+  const tmc::TmcReply reply = tmc_.handle(msg.command, pmc::toString(gate.reason));
+  return {.accepted = reply.accepted, .reason = std::string(reply.reason)};
+}
+
+ipc::ReplyMsg ModuleApp::runChamber(std::string_view command) {
   for (const auto& [name, cmd] : kCommands) {
-    if (name != msg.command) continue;
+    if (name != command) continue;
+    // The PMC only sees the gate sensor, and the gate may still be about to open.
+    if ((cmd == pmc::Cmd::Run || cmd == pmc::Cmd::StartPm) && tmc_.usesChamber()) {
+      return {.accepted = false, .reason = std::string(pmc::toString(pmc::Reason::GateOpen))};
+    }
     const pmc::CmdResult result = pm1_.handle(cmd);
     return {.accepted = result.accepted, .reason = std::string(pmc::toString(result.reason))};
   }

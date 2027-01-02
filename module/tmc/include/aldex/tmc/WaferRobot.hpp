@@ -40,6 +40,7 @@ enum class RobotAlarm {
   None,
   WaferPresenceMismatch,
   GateClosedDuringTransfer,
+  MotionTimeout,  // PLT-03: the target was not reached within 3 s
 };
 
 struct RobotResult {
@@ -50,7 +51,8 @@ struct RobotResult {
 struct RobotInputs {
   bool gateOpen = false;  // gate or door this robot reaches through; ignored for the aligner
   bool stationHasWafer = false;
-  bool armHasWafer = false;  // wafer sensor on the end effector
+  bool armHasWafer = false;    // wafer sensor on the end effector
+  bool motionTimeout = false;  // from the motion layer
   // Last sub-motion the motion layer finished. Naming the step, instead of a "done" bit, keeps a
   // stale bit from the previous sub-motion from skipping the next one.
   RobotStep reached = RobotStep::Idle;
