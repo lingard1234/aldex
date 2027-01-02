@@ -24,7 +24,7 @@
 | W2 | 레시피 변환과 실행 (PMC-01) | [`recipe_test.cpp`](../module/pmc/tests/recipe_test.cpp), [`recipe_run_test.cpp`](../module/app/tests/recipe_run_test.cpp) | 27 (구현) |
 | W2~W4 | PC와 PLC 통신 (PIF-01~05) | [`plc_interface_plan_test.cpp`](../module/pmc/tests/plc_interface_plan_test.cpp) | 27 |
 | W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 67 (52 구현) |
-| W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp) | 22 |
+| W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp), [`pmc_alarm_test.cpp`](../module/pmc/tests/pmc_alarm_test.cpp), [`fdc_run_test.cpp`](../module/app/tests/fdc_run_test.cpp) | 37 (32 구현) |
 | W3~W5 | 장애 반응 시간 (E17) | [`fault_response_plan_test.cpp`](../module/app/tests/fault_response_plan_test.cpp) | 6 (1 구현) |
 | W5 | 로봇, 로드락 (TMC-02, 03) | [`tmc_test.cpp`](../module/tmc/tests/tmc_test.cpp) | 26 (구현) |
 | W5 | 잡, 스케줄러, 알람 집계 (JOB-01, 02, SCH-01, 02, ALM-01, 03, SYS-02) | [`ctc/Aldex.Ctc.Tests/`](../ctc/Aldex.Ctc.Tests) | 22 (16 구현) |
@@ -98,6 +98,9 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 - 히터 PID(PLC-05)를 로드맵의 W10에서 W3으로 당깁니다. 자동 튜닝(PMC-03)은 W10 그대로입니다.
 - ALD, SEASON, MONITOR 중에 PLC가 펄스를 스스로 멈추면(인터락이 막았거나 테이블을 거부함) 알람 `PM-PLS-01`을 냅니다. ALD의 웨이퍼는 POST와 PUMP를 거쳐 PARTIAL로 끝내고, 반출한 뒤 DISABLED로 갑니다. SEASON과 MONITOR는 바로 DISABLED로 갑니다. PMC 명세 4.3에는 아직 이 코드가 없습니다.
 - PLC-IL-05는 챔버 게이트가 열려 있을 때 ALD 밸브도 막습니다. PMC 명세 5.1에는 게이트를 막는 것만 있습니다.
+- FDC-MP-01의 CLEAR 조건 "밸브 복구"는 그 밸브의 펄스가 다시 정상으로 나온 것으로 봅니다. ALD 밸브에는 PC가 읽는 센서가 없어서, 정비(START_PM)의 SEASON 펄스로 확인합니다.
+- "누설 해소"는 압력으로 판단합니다. HOLD와 LKHOLD에서는 0.05 Torr 이하, DISABLED에서는 이송실 압력 이하가 되면 해소된 것으로 봅니다.
+- FDC-PK-01은 웨이퍼마다 한 번, FDC-TV-01과 02는 기준을 새로 만들 때까지 한 번만 기록합니다. 프로토타입과 같습니다.
 
 명세서에 없어서 테스트를 만들지 않은 것:
 
