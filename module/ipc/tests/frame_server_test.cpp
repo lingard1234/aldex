@@ -70,10 +70,14 @@ TEST(FrameServer, RepliesToTheClient) {
 
 TEST(FrameServer, NewClientReplacesTheOldOne) {
   FrameServer server(0);
+  EXPECT_FALSE(server.connected());
   const Client first(server.port());
   server.service(kIgnore);
+  EXPECT_EQ(server.connections(), 1U);
   const Client second(server.port());
   server.service(kIgnore);
+  EXPECT_TRUE(server.connected());
+  EXPECT_EQ(server.connections(), 2U);
   server.send({1, 2, 3});
   EXPECT_TRUE(first.receive().empty());
   EXPECT_EQ(second.receive(), (Bytes{1, 2, 3}));

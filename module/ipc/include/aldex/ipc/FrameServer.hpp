@@ -24,6 +24,10 @@ public:
 
   [[nodiscard]] std::uint16_t port() const noexcept { return port_; }
 
+  // Clients accepted so far. A change means that the one now connected has received nothing yet.
+  [[nodiscard]] std::uint32_t connections() const noexcept { return connections_; }
+  [[nodiscard]] bool connected() const noexcept { return client_ >= 0; }
+
   // Accepts a waiting client and handles the frames received so far. Never waits.
   void service(const Handler& handler);
   // A client too slow to take the whole message is disconnected and has to reconnect.
@@ -36,6 +40,7 @@ private:
   int listener_ = -1;
   int client_ = -1;
   std::uint16_t port_ = 0;
+  std::uint32_t connections_ = 0;
   FrameReader reader_;
 };
 

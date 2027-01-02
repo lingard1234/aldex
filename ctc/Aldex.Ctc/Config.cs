@@ -20,6 +20,8 @@ public sealed class Config
 
     public sealed class CtcSection
     {
+        /// <summary>Path of the alarm definitions, from the folder of the config file.</summary>
+        public required string Alarms { get; init; }
         public required ushort MmiPort { get; init; }
         public required ushort MmiStatePeriodMs { get; init; }
         public required ushort ModuleRetryMs { get; init; }

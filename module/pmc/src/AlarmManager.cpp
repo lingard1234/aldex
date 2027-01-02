@@ -75,6 +75,7 @@ std::uint32_t AlarmManager::raise(Alarm code, std::string_view module, std::int6
     if (r.code != code || r.module != module || !isActive(r)) continue;
     ++r.count;
     r.lastAtMs = nowMs;
+    r.revision = ++revision_;
     return r.id;
   }
   if (records_.size() == kMaxRecords) {
@@ -91,7 +92,8 @@ std::uint32_t AlarmManager::raise(Alarm code, std::string_view module, std::int6
        .module = std::string(module),
        .detail = detail,
        .raisedAtMs = nowMs,
-       .lastAtMs = nowMs});
+       .lastAtMs = nowMs,
+       .revision = ++revision_});
   return lastId_;
 }
 
@@ -102,6 +104,7 @@ AlarmReply AlarmManager::ack(std::uint32_t id, std::string_view user, std::int64
   r->state = AlarmState::Acked;
   r->ackedAtMs = nowMs;
   r->ackedBy = user;
+  r->revision = ++revision_;
   return AlarmReply::Ok;
 }
 
@@ -114,6 +117,7 @@ AlarmReply AlarmManager::clear(std::uint32_t id, std::string_view user, std::int
   r->state = AlarmState::Cleared;
   r->clearedAtMs = nowMs;
   r->clearedBy = user;
+  r->revision = ++revision_;
   return AlarmReply::Ok;
 }
 
@@ -123,6 +127,7 @@ void AlarmManager::newJob(std::int64_t nowMs) {
     r.state = AlarmState::Cleared;
     r.clearedAtMs = nowMs;
     r.clearedBy = kClosedByNewJob;
+    r.revision = ++revision_;
   }
 }
 

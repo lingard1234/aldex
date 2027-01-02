@@ -1,0 +1,106 @@
+# 알람 정의 (ALM-01 [1]). CTC가 시작할 때 읽는다. 여기 없는 코드는 "Unknown Alarm"이 되고 fault 등급으로 처리한다.
+# 등급과 자동 동작은 PMC 상태 머신 명세서 4.3에서 왔다. 등급은 info, warning, alarm, fault 중 하나다.
+# actions는 장비가 스스로 하는 일을 작업자에게 보여 주는 것이고, 실제 동작은 PMC와 스케줄러에 있다: hold, abort, disable.
+# guide는 작업자가 할 일이다. 명세서의 CLEAR 조건을 풀어 쓴 것이라 경수 님이 고칠 수 있다.
+PM-TC-02:
+  name: Heater fault
+  grade: alarm
+  actions: [abort, disable]
+  guide: Repair the heater, then ACK and CLEAR.
+PM-HT-01:
+  name: Pre-heat timeout
+  grade: alarm
+  actions: [abort]
+  guide: The wafer was not processed and can be loaded again. Check the heater if it repeats.
+FDC-MP-00:
+  name: Missing pulse
+  grade: warning
+  actions: []
+  guide: Nothing to do. A second one in a row stops the wafer.
+FDC-MP-01:
+  name: Missing pulse twice in a row
+  grade: alarm
+  actions: [abort, disable]
+  guide: Repair the ALD valve, then run the maintenance. Its pulses show that the valve works again.
+FDC-PK-01:
+  name: Pulse height off the golden
+  grade: warning
+  actions: []
+  guide: Check the valve and the gas supply if it repeats.
+FDC-TV-01:
+  name: Throttle valve lock position high
+  grade: warning
+  actions: []
+  guide: Check the pump and the trap.
+FDC-TV-02:
+  name: Throttle valve lock position rising
+  grade: warning
+  actions: []
+  guide: Check the pump and the trap.
+PM-PD-01:
+  name: Pump-down timeout
+  grade: alarm
+  actions: [hold]
+  guide: Look for a leak. The chamber continues by itself when the pressure falls.
+PM-GI-01:
+  name: Chamber pressure above the transfer module
+  grade: alarm
+  actions: [disable]
+  guide: Look for a leak and check the pump, then ACK, CLEAR and ENABLE.
+PM-LK-01:
+  name: Leak check failed
+  grade: alarm
+  actions: [hold]
+  guide: Repair the leak. The maintenance then pumps down and checks again.
+PM-MON-02:
+  name: Monitor wafer failed
+  grade: alarm
+  actions: [disable]
+  guide: Run the maintenance again before production.
+PM-CLN-01:
+  name: Clean required
+  grade: warning
+  actions: [disable]
+  guide: Start the maintenance after the wafer is unloaded.
+# 명세서 4.3에는 아직 없다 (docs/test-plan.md)
+PM-PLS-01:
+  name: PLC stopped the pulses
+  grade: alarm
+  actions: [abort, disable]
+  guide: Check which hard interlock stopped the valves.
+WT-01:
+  name: Wafer waits for unload
+  grade: warning
+  actions: []
+  guide: Check the vacuum robot and the load locks.
+SCH-DL-01:
+  name: Scheduler deadlock
+  grade: alarm
+  actions: [hold]
+  guide: Free a station, then ACK, CLEAR and resume the job.
+SCH-WO-01:
+  name: Waiting for the operator
+  grade: warning
+  actions: []
+  guide: Bring a blocked chamber back.
+# 명세서 4.3에는 아직 없다. SCH-01의 예외 처리(전략이 실패하면 S1로 대신)를 알린다
+SCH-FB-01:
+  name: Scheduler strategy failed
+  grade: warning
+  actions: []
+  guide: Production goes on with the strategy S1. Report the text of this alarm.
+JOB-ABORT:
+  name: Job aborted by the operator
+  grade: alarm
+  actions: [abort]
+  guide: Wait until all wafers are home, then ACK and CLEAR.
+PLC-IL-02:
+  name: Load lock door and gate open together
+  grade: alarm
+  actions: [hold]
+  guide: Keep the robots stopped and check the door and gate sensors.
+PLC-IL-09:
+  name: Two gates of the transfer module open
+  grade: alarm
+  actions: [hold]
+  guide: Keep the robots stopped and check the gate sensors.
