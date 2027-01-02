@@ -1,6 +1,6 @@
 add_library(aldex_plant plant/src/HeaterModel.cpp plant/src/ChamberModel.cpp
   plant/src/TimeMode.cpp plant/src/FaultInjector.cpp plant/src/FaultScenario.cpp
-  plant/src/TransferModel.cpp)
+  plant/src/TransferModel.cpp plant/src/VirtualPlant.cpp)
 target_include_directories(aldex_plant PUBLIC plant/include)
 target_link_libraries(aldex_plant PRIVATE yaml-cpp::yaml-cpp aldex_warnings)
 

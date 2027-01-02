@@ -27,14 +27,15 @@ protected:
     std::ifstream csv(ALDEX_IO_MAP_CSV);
     io_ = common::loadIoMap(csv);
     ASSERT_TRUE(io_.ok());
-    params_ = plant::loadTransferParams(ALDEX_ROBOT_PARAMS_YAML);
+    params_ = plant::loadPlantParams(ALDEX_PM_YAML, ALDEX_TIMING_PROFILE_YAML);
+    params_.transfer = plant::loadTransferParams(ALDEX_ROBOT_PARAMS_YAML);
     start();
   }
 
   void start(plant::TimeMode mode = plant::TimeMode::Virtual, plant::FaultInjector faults = {}) {
     app_ =
-        std::make_unique<app::ModuleApp>(io_.map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML), mode,
-                                         std::move(faults), plant::TransferModel(params_, 42));
+        std::make_unique<app::ModuleApp>(io_.map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML),
+                                         plant::VirtualPlant(params_, 42, std::move(faults)), mode);
     ticks(2);
   }
   void ticks(int count) {
@@ -80,7 +81,7 @@ protected:
   }
 
   common::IoMapResult io_;
-  plant::TransferParams params_;
+  plant::PlantParams params_;
   std::unique_ptr<app::ModuleApp> app_;
   std::vector<tmc::TmcEvent> events_;
 };
@@ -91,6 +92,7 @@ protected:
 TEST_F(WaferTransfer, WaferGoesToTheChamberIsProcessedAndComesBack) {
   ASSERT_EQ(send("PM1", "RUN"), "NO_WAFER");
   ASSERT_NO_FATAL_FAILURE(bringToChamber());
+  ticks(200 * kTicksPerS);  // until the heater, cold at the start, is steady at 300 C
 
   pmc::ProcessRecipe recipe;
   recipe.cycles = 1;
@@ -196,8 +198,8 @@ TEST_F(WaferTransfer, StuckRobotRaisesMotionTimeoutAndStaysInHold) {
 
 // PLT-03 [2] together with the exception of TMC-02.
 TEST_F(WaferTransfer, SlippedWaferRaisesPresenceMismatch) {
-  params_.robot.slip.limitMPerS2 = 0.1;
-  params_.robot.slip.ratePerS = 1000.0;
+  params_.transfer.robot.slip.limitMPerS2 = 0.1;
+  params_.transfer.robot.slip.ratePerS = 1000.0;
   start();
   ASSERT_EQ(send("TMC", "MOVE LP1 LLA"), "NONE");
   ASSERT_NO_FATAL_FAILURE(waitFor(TmcEventKind::Alarm));
@@ -207,8 +209,7 @@ TEST_F(WaferTransfer, SlippedWaferRaisesPresenceMismatch) {
 
 TEST_F(WaferTransfer, BadInterlockTableKeepsTheDoorShut) {
   app_ = std::make_unique<app::ModuleApp>(io_.map, plc::loadInterlocks("no-such-file.yaml"),
-                                          plant::TimeMode::Virtual, plant::FaultInjector{},
-                                          plant::TransferModel(params_, 42));
+                                          plant::VirtualPlant(params_, 42));
   ticks(2);
   ASSERT_EQ(send("TMC", "MOVE LP1 LLA"), "NONE");
   ASSERT_NO_FATAL_FAILURE(finish("PUMP LLB", TmcEventKind::Pumped));
@@ -218,7 +219,7 @@ TEST_F(WaferTransfer, BadInterlockTableKeepsTheDoorShut) {
 
 // A small load lock, because this one takes real seconds.
 TEST_F(WaferTransfer, RealtimeModePumpsTheLoadLockToo) {
-  params_.loadLocks[0].pumpTauMs = 50.0;
+  params_.transfer.loadLocks[0].pumpTauMs = 50.0;
   start(plant::TimeMode::Realtime);
   ASSERT_EQ(send("TMC", "PUMP LLA"), "NONE");
   events_.clear();

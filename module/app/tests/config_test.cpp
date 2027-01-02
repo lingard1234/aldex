@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "aldex/plant/VirtualPlant.hpp"
 #include "aldex/pmc/Recipe.hpp"
 
 using aldex::app::Config;
@@ -48,6 +49,7 @@ TEST(Config, RepositoryConfigIsValid) {
   EXPECT_TRUE(
       aldex::pmc::convertRecipe(aldex::pmc::loadProcessRecipe(config.timingProfile, config.recipe))
           .ok());
+  EXPECT_NO_THROW((void)aldex::plant::loadPlantParams(config.plantParams, config.timingProfile));
   EXPECT_TRUE(std::filesystem::exists(config.interlocks)) << config.interlocks;
   EXPECT_TRUE(std::filesystem::exists(config.robotParams)) << config.robotParams;
   EXPECT_NE(config.commandPort, config.statePort);
@@ -55,8 +57,8 @@ TEST(Config, RepositoryConfigIsValid) {
 
 TEST(Config, ErrorNamesTheKey) {
   const std::string good =
-      "module: {io_map: a.csv, timing_profile: t.yaml, recipe: r, interlocks: b.yaml, "
-      "robot_params: p.yaml, "
+      "module: {io_map: a.csv, timing_profile: t.yaml, plant_params: p.yaml, recipe: r, "
+      "interlocks: b.yaml, robot_params: q.yaml, "
       "command_port: 1, state_port: 2, state_period_ms: 100, "
       "time_mode: virtual, speed: 10, seed: 42}";
   EXPECT_EQ(errorOf(good), "");
@@ -68,7 +70,7 @@ TEST(Config, ErrorNamesTheKey) {
             std::string::npos);
   EXPECT_NE(replaced("interlocks: b.yaml", "x: 1").find("module.interlocks is missing"),
             std::string::npos);
-  EXPECT_NE(replaced("robot_params: p.yaml", "x: 1").find("module.robot_params is missing"),
+  EXPECT_NE(replaced("robot_params: q.yaml", "x: 1").find("module.robot_params is missing"),
             std::string::npos);
   EXPECT_NE(replaced("command_port: 1", "command_port: 70000").find("module.command_port"),
             std::string::npos);
@@ -88,8 +90,8 @@ TEST(Config, ErrorNamesTheKey) {
 // PLT-04. A refused speed is a warning, a value that means nothing stops the start.
 TEST(Config, TimeSettings) {
   const std::string head =
-      "module: {io_map: a.csv, timing_profile: t.yaml, recipe: r, interlocks: b.yaml, "
-      "robot_params: p.yaml, "
+      "module: {io_map: a.csv, timing_profile: t.yaml, plant_params: p.yaml, recipe: r, "
+      "interlocks: b.yaml, robot_params: q.yaml, "
       "command_port: 1, state_port: 2, state_period_ms: 100, ";
   const Config fast = parse(head + "time_mode: virtual, speed: 100, seed: 18446744073709551615}");
   EXPECT_EQ(fast.time.settings.mode, aldex::plant::TimeMode::Virtual);

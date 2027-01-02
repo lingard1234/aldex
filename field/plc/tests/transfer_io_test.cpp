@@ -22,9 +22,10 @@ protected:
     io_ = common::loadIoMap(csv);
     ASSERT_TRUE(io_.ok()) << io_.errors.front();
     plc_ = std::make_unique<plc::SoftPlc>(io_.map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML));
-    plant_ = std::make_unique<plant::VirtualPlant>(
-        plant::FaultInjector(),
-        plant::TransferModel(plant::loadTransferParams(ALDEX_ROBOT_PARAMS_YAML), 1));
+    plant::PlantParams params =
+        plant::loadPlantParams(ALDEX_PM_PARAMS_YAML, ALDEX_TIMING_PROFILE_YAML);
+    params.transfer = plant::loadTransferParams(ALDEX_ROBOT_PARAMS_YAML);
+    plant_ = std::make_unique<plant::VirtualPlant>(params, 1);
   }
   void write(std::string_view tag, double value) {
     ASSERT_TRUE(common::storeTag(plc_->memory(), io_.map.at(tag), value));

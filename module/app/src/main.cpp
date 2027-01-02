@@ -21,6 +21,7 @@
 #include "aldex/plant/FaultScenario.hpp"
 #include "aldex/plant/TimeMode.hpp"
 #include "aldex/plant/TransferModel.hpp"
+#include "aldex/plant/VirtualPlant.hpp"
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/pmc/Recipe.hpp"
 
@@ -86,13 +87,16 @@ int run(std::span<const char* const> args) {
   if (!interlocks.ok())
     std::cerr << "Module: hard interlocks unusable, all dangerous outputs stay off\n";
 
+  const std::uint64_t seed = config.time.settings.seed;
+  aldex::plant::PlantParams params =
+      aldex::plant::loadPlantParams(config.plantParams, config.timingProfile);
+  params.transfer = aldex::plant::loadTransferParams(config.robotParams);
   aldex::plant::FaultInjector faults =
-      aldex::plant::makeFaults(options.faults, config.time.settings.seed);
-  const aldex::plant::TransferModel transfer(aldex::plant::loadTransferParams(config.robotParams),
-                                             config.time.settings.seed);
+      aldex::plant::makeFaults(options.faults, seed, params.heater.deadTimeMs);
   // On the heap: too big for the stack.
   const auto app = std::make_unique<aldex::app::ModuleApp>(
-      io.map, std::move(interlocks), config.time.settings.mode, std::move(faults), transfer);
+      io.map, std::move(interlocks), aldex::plant::VirtualPlant(params, seed, std::move(faults)),
+      config.time.settings.mode);
   if (!app->loadRecipe(recipe.recipe)) throw std::runtime_error("cannot load the recipe");
   aldex::ipc::FrameServer commands(config.commandPort);
   aldex::ipc::FrameServer states(config.statePort);
@@ -102,9 +106,10 @@ int run(std::span<const char* const> args) {
   // Opened before the run, so a path that cannot be written does not cost a whole run.
   std::ofstream labels;
   if (options.labels) {
-    const std::array inputs{options.config,    options.scenario.value_or(""),
-                            config.ioMap,      config.timingProfile,
-                            config.interlocks, config.robotParams};
+    const std::array inputs{options.config,     options.scenario.value_or(""),
+                            config.ioMap,       config.timingProfile,
+                            config.plantParams, config.robotParams,
+                            config.interlocks};
     aldex::app::requireNotAnInput(*options.labels, inputs);
     labels.open(*options.labels);
     if (!labels) throw std::runtime_error("cannot write " + options.labels->string());

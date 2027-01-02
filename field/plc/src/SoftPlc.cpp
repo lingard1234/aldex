@@ -1,5 +1,6 @@
 #include "aldex/plc/SoftPlc.hpp"
 
+#include <array>
 #include <cstdint>
 #include <limits>
 #include <span>
@@ -29,6 +30,9 @@ SoftPlc::SoftPlc(const common::IoMap& map, InterlockTable interlocks)
       ald1CloseLead_(map.at("PM1.Valve.ALD1.CloseLead")),
       ald2OpenLead_(map.at("PM1.Valve.ALD2.OpenLead")),
       ald2CloseLead_(map.at("PM1.Valve.ALD2.CloseLead")),
+      mfcAFlow_(map.at("PM1.MFC.A.FlowSV")),
+      mfcBFlow_(map.at("PM1.MFC.B.FlowSV")),
+      throttle_(map.at("PM1.Throttle.PositionSV")),
       transfer_(map),
       interlocks_(std::move(interlocks)) {
   // PM2 and PM3 do not exist yet and nothing can open them. Without this their
@@ -80,7 +84,8 @@ PulseSequencer::In SoftPlc::pulseInputs() const {
 
 void SoftPlc::execute() {
   std::uint16_t valves = sequencer_.execute(pulseInputs());
-  // PID (PLC-05) goes here.
+  const double duty =
+      heater_.execute(common::loadTag(memory_, heaterSv_), in_.analog[at(Analog::Pm1HeaterC)]);
 
   // The PC may move an ALD valve by hand only when no table owns it, and not after a run that
   // failed.
@@ -105,11 +110,18 @@ void SoftPlc::execute() {
   valves = sequencer_.confirm(
       {interlocks_.blockedBy(Output::Pm1Ald1), interlocks_.blockedBy(Output::Pm1Ald2)});
   const bool stopped = ranBefore && sequencer_.state() != PulseState::Running;
-  out_ = {.heaterSetC = common::loadTag(memory_, heaterSv_),
+  const std::array<double, 2> n2Sccm{common::loadTag(memory_, mfcAFlow_),
+                                     common::loadTag(memory_, mfcBFlow_)};
+  // Before the first table nothing else opens the purge valves, and idle purge has to flow.
+  const bool noTableYet = sequencer_.state() == PulseState::Idle;
+  out_ = {.heaterDuty = on[at(Output::Pm1Heater)] ? duty : 0.0,
           .heaterOn = on[at(Output::Pm1Heater)],
           .gateOpen = on[at(Output::Pm1Gate)],
           .aldOpen = {on[at(Output::Pm1Ald1)] && !stopped, on[at(Output::Pm1Ald2)] && !stopped},
-          .purgeOpen = {(valves & common::kValvePurgeA) != 0, (valves & common::kValvePurgeB) != 0},
+          .purgeOpen = {(valves & common::kValvePurgeA) != 0 || (noTableYet && n2Sccm[0] > 0.0),
+                        (valves & common::kValvePurgeB) != 0 || (noTableYet && n2Sccm[1] > 0.0)},
+          .mfcSetSccm = n2Sccm,
+          .throttlePct = common::loadTag(memory_, throttle_),
           .transfer = transfer_.outputs(memory_, on)};
 
   (void)common::storeTag(memory_, pulseDone_, sequencer_.state() == PulseState::Done ? 1.0 : 0.0);

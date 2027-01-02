@@ -19,6 +19,9 @@ PM1.Valve.ALD1.OpenLead,D,2100,INT16,ms,W,ALD 밸브 1을 미리 여는 시간 (
 PM1.Valve.ALD1.CloseLead,D,2101,INT16,ms,W,ALD 밸브 1을 미리 닫는 시간
 PM1.Valve.ALD2.OpenLead,D,2102,INT16,ms,W,ALD 밸브 2를 미리 여는 시간
 PM1.Valve.ALD2.CloseLead,D,2103,INT16,ms,W,ALD 밸브 2를 미리 닫는 시간
+PM1.MFC.A.FlowSV,D,2010,INT16,sccm,W,N2 캐리어 A 유량 설정값
+PM1.MFC.B.FlowSV,D,2011,INT16,sccm,W,N2 캐리어 B 유량 설정값
+PM1.Throttle.PositionSV,D,2012,INT16,0.1 %,W,스로틀 밸브 개도 설정값. 0은 닫힘이고 100은 완전히 열림
 ATM.R.Position,D,1300,REAL32,mm,R,대기 로봇 팔 신축 위치
 ATM.R.Target,D,2200,REAL32,mm,W,대기 로봇 팔 신축 목표 위치
 ATM.Theta.Position,D,1302,REAL32,deg,R,대기 로봇 회전 위치

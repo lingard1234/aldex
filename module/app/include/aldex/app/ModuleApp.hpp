@@ -12,9 +12,8 @@
 #include "aldex/common/IoMap.hpp"
 #include "aldex/common/SimDriver.hpp"
 #include "aldex/ipc/Protocol.hpp"
-#include "aldex/plant/FaultInjector.hpp"
 #include "aldex/plant/TimeMode.hpp"
-#include "aldex/plant/TransferModel.hpp"
+#include "aldex/plant/VirtualPlant.hpp"
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/plc/RealtimeLoop.hpp"
 #include "aldex/plc/VirtualField.hpp"
@@ -33,10 +32,9 @@ public:
 
   // Throws std::invalid_argument if the map lacks a needed tag or cannot hold the setpoint. map
   // must outlive the app. A bad interlock table does not stop the start: see SoftPlc.
-  // Realtime starts the plant and PLC threads here, so the faults must be known by now.
-  ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks,
-            plant::TimeMode mode = plant::TimeMode::Virtual, plant::FaultInjector faults = {},
-            const plant::TransferModel& transfer = plant::TransferModel());
+  // Realtime starts the plant and PLC threads here, so the plant brings its faults along.
+  ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks, plant::VirtualPlant plant,
+            plant::TimeMode mode = plant::TimeMode::Virtual);
 
   // Replaces the default recipe. False while a wafer is processed.
   [[nodiscard]] bool loadRecipe(const pmc::ConvertedRecipe& recipe) {

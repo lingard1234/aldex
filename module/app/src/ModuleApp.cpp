@@ -44,9 +44,9 @@ tmc::Teaching teach(const plant::TransferParams& params) {
 
 }  // namespace
 
-ModuleApp::ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks, plant::TimeMode mode,
-                     plant::FaultInjector faults, const plant::TransferModel& transfer)
-    : field_(map, std::move(interlocks), std::move(faults), transfer),
+ModuleApp::ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks,
+                     plant::VirtualPlant plant, plant::TimeMode mode)
+    : field_(map, std::move(interlocks), std::move(plant)),
       driver_(field_.plc().memory(), &plcLock_),
       tags_(map, driver_),
       pm1_("PM1", tags_),
