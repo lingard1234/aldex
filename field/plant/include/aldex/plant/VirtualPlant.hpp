@@ -1,5 +1,6 @@
 #pragma once
-// PM1 as the PLC sees it: HeaterModel (PLT-01) and ChamberModel (PLT-02) behind one IO image.
+// What the PLC sees: PM1 from HeaterModel (PLT-01) and ChamberModel (PLT-02), the robots and load
+// locks from TransferModel (PLT-03).
 // PLACEHOLDER: the gate follows its command at once, the transfer module pressure never moves and
 // the vacuum pump always runs.
 
@@ -12,6 +13,7 @@
 #include "aldex/plant/ChamberModel.hpp"
 #include "aldex/plant/FaultInjector.hpp"
 #include "aldex/plant/HeaterModel.hpp"
+#include "aldex/plant/TransferModel.hpp"
 
 namespace aldex::plant {
 
@@ -23,6 +25,7 @@ struct PlantInputs {        // written by the PLC
   std::array<bool, 2> purgeOpen{};     // N2 carrier A, B
   std::array<double, 2> mfcSetSccm{};  // N2 carrier A, B
   double throttlePct = 0.0;            // 0 closed, 100 fully open
+  TransferInputs transfer{};
 };
 
 struct PlantOutputs {  // read by the PLC
@@ -32,6 +35,7 @@ struct PlantOutputs {  // read by the PLC
   double tmTorr = 0.10;  // transfer module, the value the PMC assumes too
   bool gateClosed = true;
   std::array<bool, 2> aldClosed{true, true};
+  TransferOutputs transfer{};
 };
 
 struct FaultTarget {
@@ -42,10 +46,11 @@ struct FaultTarget {
 struct PlantParams {
   HeaterParams heater;
   ChamberParams chamber;
+  TransferParams transfer{};  // the default moves no wafer
 };
 
 // PM1 from pm_vN.yaml, its valves from timing-profile.yaml. Throws like loadHeaterParams() and
-// loadChamberParams().
+// loadChamberParams(). The robots have a file of their own, see loadTransferParams().
 [[nodiscard]] PlantParams loadPlantParams(const std::filesystem::path& pmFile,
                                           const std::filesystem::path& timingFile);
 
@@ -53,7 +58,7 @@ class VirtualPlant {
 public:
   // The faults of PM1 that change a signal here. A label for a fault nobody could see would be a
   // wrong answer key. The purge valves are missing because they stay open once gas flows, so a
-  // stuck or slow one would change nothing. PM2, PM3 and the robots do not exist yet.
+  // stuck or slow one would change nothing. PM2 and PM3 do not exist yet.
   static constexpr std::array<FaultTarget, 14> kVisibleFaults{{
       {.kind = FaultKind::HeaterOpen},
       {.kind = FaultKind::HeaterWorn},
@@ -71,7 +76,8 @@ public:
       {.kind = FaultKind::PumpStop},
   }};
 
-  // The seed decides the sensor noise, the valve delays and the MFC errors.
+  // The seed decides the sensor noise, the valve delays and the MFC errors and
+  // whether a wafer slips.
   VirtualPlant(const PlantParams& params, std::uint64_t seed, FaultInjector faults = {});
 
   static constexpr std::int64_t kStepNs = 100'000;  // 0.1 ms
@@ -90,6 +96,7 @@ public:
   // Simulation time since the start.
   [[nodiscard]] std::int64_t timeNs() const noexcept { return timeNs_; }
   [[nodiscard]] const FaultInjector& faults() const noexcept { return faults_; }
+  [[nodiscard]] const TransferModel& transfer() const noexcept { return transfer_; }
 
 private:
   void publish() noexcept;
@@ -97,6 +104,7 @@ private:
   FaultInjector faults_;  // fixed for the run, so a thread may read it while it steps
   HeaterModel heater_;
   ChamberModel chamber_;
+  TransferModel transfer_;
   PlantInputs in_;
   PlantOutputs out_;
   std::int64_t timeNs_ = 0;

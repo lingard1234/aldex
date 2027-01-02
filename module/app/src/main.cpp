@@ -20,6 +20,7 @@
 #include "aldex/ipc/FrameServer.hpp"
 #include "aldex/plant/FaultScenario.hpp"
 #include "aldex/plant/TimeMode.hpp"
+#include "aldex/plant/TransferModel.hpp"
 #include "aldex/plant/VirtualPlant.hpp"
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/pmc/Recipe.hpp"
@@ -40,6 +41,23 @@ void printTiming(const aldex::plc::RealtimeReport& r) {
             << " deadline_misses=" << r.scan.deadlineMisses
             << " lock_wait_max_us=" << r.lockWaitMaxUs << '\n'
             << std::flush;
+}
+
+void printTransfers(const aldex::tmc::TmcController::Events& events) {
+  using aldex::tmc::TmcEventKind;
+  for (const aldex::tmc::TmcEvent& event : events) {
+    if (event.kind == TmcEventKind::None) continue;
+    std::cout << "Module: " << event.unit;
+    if (event.kind == TmcEventKind::Alarm) {
+      std::cout << " ALARM " << event.alarm;
+    } else {
+      std::cout << (event.kind == TmcEventKind::Moved    ? " MOVE"
+                    : event.kind == TmcEventKind::Pumped ? " PUMP"
+                                                         : " VENT")
+                << " done ms=" << event.elapsedMs;
+    }
+    std::cout << '\n' << std::flush;
+  }
 }
 
 int run(std::span<const char* const> args) {
@@ -70,8 +88,9 @@ int run(std::span<const char* const> args) {
     std::cerr << "Module: hard interlocks unusable, all dangerous outputs stay off\n";
 
   const std::uint64_t seed = config.time.settings.seed;
-  const aldex::plant::PlantParams params =
+  aldex::plant::PlantParams params =
       aldex::plant::loadPlantParams(config.plantParams, config.timingProfile);
+  params.transfer = aldex::plant::loadTransferParams(config.robotParams);
   aldex::plant::FaultInjector faults =
       aldex::plant::makeFaults(options.faults, seed, params.heater.deadTimeMs);
   // On the heap: too big for the stack.
@@ -95,7 +114,8 @@ int run(std::span<const char* const> args) {
   if (options.labels) {
     const std::array inputs{options.config,     options.scenario.value_or(""),
                             config.ioMap,       config.timingProfile,
-                            config.plantParams, config.interlocks};
+                            config.plantParams, config.robotParams,
+                            config.interlocks};
     aldex::app::requireNotAnInput(*options.labels, inputs);
     labels.open(*options.labels);
     if (!labels) throw std::runtime_error("cannot write " + options.labels->string());
@@ -114,6 +134,7 @@ int run(std::span<const char* const> args) {
   auto next = std::chrono::steady_clock::now();
   for (std::uint32_t tick = 0; stopRequested == 0; ++tick) {
     app->tick();
+    printTransfers(app->transferEvents());
     app->logNewAlarms(std::cout);
     std::cout.flush();
     commands.service([&](const aldex::ipc::Frame& frame) { return app->handle(frame); });

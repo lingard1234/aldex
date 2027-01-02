@@ -23,7 +23,7 @@
 
 | type | payload |
 | --- | --- |
-| 1 명령 | text 모듈(`PM1`), text 명령(`RUN`, `ABORT`, `ENABLE`, `DISABLE`, `START_PM`, `APPROVE`, `GATE_REQ`) |
+| 1 명령 | text 모듈(`PM1`, `TMC`), text 명령. `PM1`은 `RUN`, `ABORT`, `ENABLE`, `DISABLE`, `START_PM`, `APPROVE`, `GATE_REQ`. `TMC`는 아래 표 |
 | 2 응답 | u8 수락(0, 1), text 사유(수락이면 `NONE`) |
 | 3 상태 | text 모듈, text 상태(`IDLE` 등), f64 히터 온도(℃), f64 챔버 압력(Torr) |
 | 4 알람 | text 소유 모듈, u32 번호, text 알람의 모듈(`PM1`, `SYSTEM`), text 코드, text 상태(`RECORDED`, `ACTIVE`, `ACKED`, `CLEARED`), text 원인, u32 횟수, i64 발생, 마지막, 확인, 해제 시각(시뮬레이션 ms, 아직이면 -1), text 확인한 사람, text 해제한 사람 |
@@ -35,6 +35,25 @@
 - Module은 알람이 생기거나 바뀔 때마다 그 레코드 전체를 다시 보냅니다. 명령의 결과도 이렇게 도착합니다.
 - CTC가 새로 연결하면 Module은 가지고 있는 알람을 모두 다시 보내고 "알람 전송 끝"을 보냅니다. 그래서 끊긴 동안 바뀐 것도 빠지지 않습니다.
 - 그때까지 오지 않은 알람은 꺼진 Module의 것입니다. 아무도 해제할 수 없으므로 CTC가 `MODULE-RESTART`가 해제한 것으로 닫습니다.
+
+`TMC` 명령은 단어 사이를 빈칸 하나로 띄웁니다. 응답은 시작했다는 뜻이고, 끝난 것과 알람은 아직 Module의 콘솔에만 나옵니다.
+
+| 명령 | 하는 일 |
+| --- | --- |
+| `MOVE <출발> <도착>` | 웨이퍼 한 장을 옮긴다. 스테이션은 `LP1`~`LP25`, `LLA`, `LLB`, `PM1`. 로봇은 스테이션으로 정해진다 |
+| `PUMP <로드락>`, `VENT <로드락>` | `LLA`나 `LLB`를 진공이나 대기압으로 바꾼다 |
+
+| 거절 사유 | 뜻 |
+| --- | --- |
+| `UNKNOWN_STATION`, `NOT_REACHABLE` | 없는 스테이션, 한 로봇이 바로 옮길 수 없는 두 곳(`LP1`에서 `PM1`) |
+| `BUSY`, `ROBOT_HOLD` | 로봇이나 로드락이 일하는 중, 로봇이 알람으로 멈춤 |
+| `LL_NOT_READY` | 로드락이 그 로봇의 압력이 아님. 대기 로봇은 대기압, 진공 로봇은 진공 |
+| `STATION_BUSY` | 로봇이 쓰고 있는 로드락을 펌프하거나 벤트하려 함 |
+| `STATION_EMPTY`, `STATION_OCCUPIED`, `ARM_OCCUPIED` | 출발지가 비었음, 도착지나 로봇 팔에 웨이퍼가 있음 |
+| `ATM_DOOR_OPEN`, `VACUUM_GATE_OPEN` | 펌프할 때 대기 쪽 도어가, 벤트할 때 진공 쪽 게이트가 열려 있음 |
+| `NOT_IDLE`, `IL05_PRESSURE` 등 | PM1이 `GATE_REQ`를 거절하는 사유 그대로 |
+
+로봇이 PM1로 웨이퍼를 넣거나 빼는 동안 `PM1`의 `RUN`과 `START_PM`은 `GATE_OPEN`으로 거절합니다.
 
 구현은 [`Protocol.cpp`](../module/ipc/src/Protocol.cpp)와 [`ModuleProtocol.cs`](../ctc/Aldex.Ctc/Module/ModuleProtocol.cs)에 있습니다. 두 언어의 테스트가 같은 바이트를 검사하므로, 형식을 바꾸면 양쪽을 함께 고칩니다.
 

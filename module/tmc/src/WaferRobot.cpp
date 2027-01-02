@@ -46,6 +46,7 @@ RobotEvent WaferRobot::onTickMs(int dtMs, const RobotInputs& in) noexcept {
   const bool armOut = reached && pos_ == kLast;
   if (hasGate(station_) && !in.gateOpen && !armOut)
     return hold(RobotAlarm::GateClosedDuringTransfer);
+  if (in.motionTimeout && !reached) return hold(RobotAlarm::MotionTimeout);
   // Until the wafer changes hands, a pick needs a full station and a place an empty one.
   if (pos_ < kTransfer && in.stationHasWafer != picking)
     return hold(RobotAlarm::WaferPresenceMismatch);
@@ -133,6 +134,7 @@ std::string_view toString(RobotAlarm a) noexcept {
     case RobotAlarm::None: return "NONE";
     case RobotAlarm::WaferPresenceMismatch: return "Wafer Presence Mismatch";
     case RobotAlarm::GateClosedDuringTransfer: return "Gate Closed During Transfer";
+    case RobotAlarm::MotionTimeout: return "Motion Timeout";
   }
   return "?";
 }

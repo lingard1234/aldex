@@ -49,6 +49,13 @@ public class MainViewModelTests
     }
 
     [Fact]
+    public async Task TransferCommand_GoesToTheTmc()
+    {
+        await _vm.SendTmcAsync("MOVE LP1 LLA");
+        Assert.Equal(("TMC", "MOVE LP1 LLA"), _ctc.Sent);
+    }
+
+    [Fact]
     public async Task CommandWithoutConnection_IsReported()
     {
         _ctc.Connected = false;

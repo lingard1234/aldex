@@ -135,13 +135,20 @@ TEST(PLT06, BadScenarioIsRefusedWithItsReason) {
 
 // The label would say that something broke while no signal can show it.
 TEST(PLT06, FaultThePlantCannotShowIsRefused) {
-  for (const char* fault : {"kind: VALVE_STUCK_OPEN, module: PM1, part: PURGE_A",
-                            "kind: VALVE_SLOW, module: PM1, part: PURGE_B, strength: 5",
-                            "kind: ROBOT_TIMEOUT, module: VTM", "kind: SENSOR_OPEN, module: PM2",
-                            "kind: LEAK, module: PM3, strength: 5"}) {
+  for (const char* fault :
+       {"kind: VALVE_STUCK_OPEN, module: PM1, part: PURGE_A",
+        "kind: VALVE_SLOW, module: PM1, part: PURGE_B, strength: 5",
+        "kind: SENSOR_OPEN, module: PM2", "kind: LEAK, module: PM3, strength: 5"}) {
     EXPECT_NE(errorOf("{faults: [{" + std::string(fault) + "}]}").find("is not simulated"),
               std::string::npos)
         << fault;
+  }
+}
+
+TEST(PLT06, RobotTimeoutIsAcceptedForBothRobots) {
+  for (const char* module : {"EFEM", "VTM"}) {
+    EXPECT_EQ(errorOf("{faults: [{kind: ROBOT_TIMEOUT, module: " + std::string(module) + "}]}"),
+              "");
   }
 }
 
