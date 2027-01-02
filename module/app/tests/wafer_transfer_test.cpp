@@ -168,6 +168,10 @@ TEST_F(WaferTransfer, ChamberGateRequestEndsWithThePermissionUntilTheGateIsOpen)
 
   EXPECT_TRUE(gateRequested(true));
   EXPECT_FALSE(gateRequested(false));
+  set("PM1.Gate.Closed", 0.0);  // a sensor that flickers is no permission
+  EXPECT_FALSE(gateRequested(false));
+  set("PM1.Gate.Closed", 1.0);
+  EXPECT_FALSE(gateRequested(false));
   EXPECT_TRUE(gateRequested(true));
   set("PM1.Gate.Closed", 0.0);
   EXPECT_TRUE(gateRequested(false));
