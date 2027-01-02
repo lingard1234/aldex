@@ -58,14 +58,16 @@ PidOut Pid::execute(const PidIn& in) noexcept {
   } else {
     next.sum = state_.sum + g.kp * (next.error - state_.error) -
                g.kd * (next.ratePerS - state_.ratePerS) + (next.feedforward - state_.feedforward);
-    // Anti-windup: at a limit the integral may only lead back.
-    const double step = g.ki * p_.periodS * next.error;
-    const bool windsUp =
-        (next.sum >= p_.outMax && step > 0.0) || (next.sum <= p_.outMin && step < 0.0);
-    if (!windsUp) {
-      next.sum += step;
-      next.integral += step;
+    // Anti-windup: towards a limit the integral only fills what the other terms leave. Beyond the
+    // limit that is nothing, and it may only lead back.
+    double step = g.ki * p_.periodS * next.error;
+    if (step > 0.0) {
+      step = std::min(step, std::max(0.0, p_.outMax - next.sum));
+    } else {
+      step = std::max(step, std::min(0.0, p_.outMin - next.sum));
     }
+    next.sum += step;
+    next.integral += step;
   }
   state_ = next;
   return {.out = std::clamp(next.sum, p_.outMin, p_.outMax),
