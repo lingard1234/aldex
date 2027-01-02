@@ -232,8 +232,8 @@ TEST_F(PmcAlarm, OneMissDoesNotBlockClearingAnotherAlarm) {
   EXPECT_EQ(pm_->clearAlarm(id, "kim"), AlarmReply::Ok);
 }
 
-// Spec 2.1 has no way out of SEASON for this, but it must not go unnoticed.
-TEST_F(PmcAlarm, ValveStillStuckInSeasonRaisesTheAlarm) {
+// Spec 4.3: DISABLE. Finishing a PM with a dead valve is no use, only another PM brings it back.
+TEST_F(PmcAlarm, ValveStillStuckInSeasonEndsThePm) {
   ASSERT_TRUE(pm_->handle(Cmd::Disable).accepted);
   ASSERT_TRUE(pm_->handle(Cmd::StartPm).accepted);
   for (int i = 0; i < 10'000 && state() != PMState::Season; ++i) tick();
@@ -243,19 +243,20 @@ TEST_F(PmcAlarm, ValveStillStuckInSeasonRaisesTheAlarm) {
   plc("PM1.Pulse.State", 1);
   pulse(0, 0.0, 0);
   pulse(2, 0.261, 0);
-  EXPECT_FALSE(pm_->alarms().anyActive());
-  for (int cycle = 1; cycle < 4; ++cycle) {
-    pulse(0, 0.0, cycle);
-    pulse(2, 0.261, cycle);
-  }
   EXPECT_EQ(state(), PMState::Season);
+  EXPECT_FALSE(pm_->alarms().anyActive());
+  pulse(0, 0.0, 1);
+  pulse(2, 0.261, 1);
+  EXPECT_EQ(state(), PMState::Disabled);
   const auto& records = pm_->alarms().records();
   ASSERT_EQ(records.size(), 2U);
   EXPECT_EQ(records[1].code, Alarm::MissingPulse);
   EXPECT_EQ(records[1].detail.cycle, 2);
   EXPECT_EQ(records[1].count, 1);
-  ASSERT_EQ(pm_->ackAlarm(records[1].id, "kim"), AlarmReply::Ok);
-  EXPECT_EQ(pm_->clearAlarm(records[1].id, "kim"), AlarmReply::CauseRemains);
+  pressure(0.02);
+  tick();
+  EXPECT_FALSE(pm_->handle(Cmd::Enable).accepted);
+  EXPECT_TRUE(pm_->handle(Cmd::StartPm).accepted);
 }
 
 TEST_F(PmcAlarm, WaferAbortedBeforeAldHasNoPulses) {
