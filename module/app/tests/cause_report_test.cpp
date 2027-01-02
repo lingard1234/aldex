@@ -57,15 +57,16 @@ protected:
     }
     return app_->handle(frame).at(10) != 0;
   }
-  std::optional<common::BlackBoxDump> dumpWithin(int seconds) {
+  // Without frames if no dump came.
+  common::BlackBoxDump dumpWithin(int seconds) {
     for (int i = 0; i < seconds * kTicksPerS; ++i) {
       app_->tick();
-      if (auto dump = app_->takeDump(kSettings)) return dump;
+      if (auto dump = app_->takeDump(kSettings)) return std::move(*dump);
     }
-    return std::nullopt;
+    return {};
   }
-  app::CauseReporter reporter() const {
-    return app::CauseReporter(folder_, plc::chamberFacts(params_), labels_);
+  [[nodiscard]] app::CauseReporter reporter() const {
+    return {folder_, plc::chamberFacts(params_), labels_};
   }
   static std::string textOf(const std::filesystem::path& file) {
     std::ifstream in(file);
@@ -84,19 +85,18 @@ protected:
 TEST_F(CauseReportRun, ChamberAlarmLeavesARecordingAndAReportThatNamesThePump) {
   ASSERT_NO_FATAL_FAILURE(start(plant::TimeMode::Virtual,
                                 {.kind = plant::FaultKind::PumpStop, .startNs = 20 * kSecondNs}));
-  auto dump = dumpWithin(120);
-  ASSERT_TRUE(dump);
-  ASSERT_EQ(dump->alarms.size(), 1U);
-  EXPECT_EQ(dump->alarms[0].module, "PM1");
-  const std::string code = dump->alarms[0].code;
-  EXPECT_EQ(dump->frames.back().ms - dump->frames.front().ms + 1,
-            static_cast<std::int64_t>(dump->frames.size()));
+  common::BlackBoxDump dump = dumpWithin(120);
+  ASSERT_FALSE(dump.frames.empty());
+  ASSERT_EQ(dump.alarms.size(), 1U);
+  EXPECT_EQ(dump.alarms[0].module, "PM1");
+  const std::string code = dump.alarms[0].code;
+  EXPECT_EQ(dump.frames.back().ms - dump.frames.front().ms + 1,
+            static_cast<std::int64_t>(dump.frames.size()));
 
   app::CauseReporter saver = reporter();
-  saver.start(std::move(*dump));
-  const auto line = saver.finished(true);
-  ASSERT_TRUE(line);
-  EXPECT_NE(line->find("PUMP_STOP"), std::string::npos) << *line;
+  saver.start(std::move(dump));
+  const std::string line = saver.finished(true).value_or("");
+  EXPECT_NE(line.find("PUMP_STOP"), std::string::npos) << line;
   int files = 0;
   for (const auto& entry : std::filesystem::directory_iterator(folder_)) {
     ++files;
@@ -114,10 +114,10 @@ TEST_F(CauseReportRun, RobotAlarmNamesTheCommandInProgress) {
                                                            .startNs = 2 * kSecondNs}));
   ASSERT_TRUE(send("TMC", "MOVE LP1 LLA", 77));
   ASSERT_FALSE(send("TMC", "MOVE LP2 LLB", 78));  // refused, so it is not in the recording
-  const auto dump = dumpWithin(60);
-  ASSERT_TRUE(dump);
-  ASSERT_EQ(dump->commands.size(), 1U);
-  const common::CauseReport report = common::explain(*dump, plc::chamberFacts(params_));
+  const common::BlackBoxDump dump = dumpWithin(60);
+  ASSERT_FALSE(dump.frames.empty());
+  ASSERT_EQ(dump.commands.size(), 1U);
+  const common::CauseReport report = common::explain(dump, plc::chamberFacts(params_));
   EXPECT_EQ(report.command, "TMC MOVE LP1 LLA");
   EXPECT_EQ(report.requestId, 77U);
   EXPECT_EQ(plc::grade(report, labels_), plc::Grade::First);
@@ -150,9 +150,8 @@ TEST_F(CauseReportRun, FolderThatCannotBeWrittenIsSaidInTheLog) {
   dump.frames.resize(1);
   dump.frames[0].alarm = 1;
   saver.start(std::move(dump));
-  const auto line = saver.finished(true);
-  ASSERT_TRUE(line);
-  EXPECT_NE(line->find("no report"), std::string::npos) << *line;
+  const std::string line = saver.finished(true).value_or("");
+  EXPECT_NE(line.find("no report"), std::string::npos) << line;
 }
 
 // The PLC scans in a thread of its own here. Run it under TSan after a change of the locking.
@@ -162,13 +161,10 @@ TEST_F(CauseReportRun, RealtimeRunIsRecordedToo) {
                                                             .startNs = kSecondNs / 2}));
   ASSERT_TRUE(send("TMC", "MOVE LP1 LLA", 5));
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-  std::optional<common::BlackBoxDump> dump;
-  while (!dump && std::chrono::steady_clock::now() < deadline) {
-    app_->tick();
-    dump = app_->takeDump(kSettings);
-  }
-  ASSERT_TRUE(dump);
-  for (std::size_t i = 1; i < dump->frames.size(); ++i) {
-    ASSERT_EQ(dump->frames[i].ms, dump->frames[i - 1].ms + 1) << i;
+  common::BlackBoxDump dump;
+  while (dump.frames.empty() && std::chrono::steady_clock::now() < deadline) dump = dumpWithin(1);
+  ASSERT_FALSE(dump.frames.empty());
+  for (std::size_t i = 1; i < dump.frames.size(); ++i) {
+    ASSERT_EQ(dump.frames[i].ms, dump.frames[i - 1].ms + 1) << i;
   }
 }

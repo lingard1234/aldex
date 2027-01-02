@@ -343,6 +343,7 @@ TEST(BBX02, FirstSignalOutOfRangeRanksFirst) {
   const common::BlackBoxDump dump = run.alarmAt(211'000);
   const auto deviations = common::findDeviations(dump.frames, BlackBoxRun::facts());
   std::vector<std::string> signals;
+  signals.reserve(deviations.size());
   for (const common::Deviation& d : deviations) signals.push_back(d.signal);
   EXPECT_EQ(signals,
             (std::vector<std::string>{"PM1 heat balance", "PM1 temperature", "PM1 gas balance"}));
@@ -378,6 +379,7 @@ TEST(BBX04, TimelineRunsFromFirstSignalToSafeOutput) {
       inject({{.kind = FaultKind::SensorOffset, .startNs = 11'000 * kMsNs, .strength = 450.0}}));
   const common::CauseReport report = common::explain(run.alarmAt(11'500), BlackBoxRun::facts());
   std::vector<std::pair<Stage, std::int64_t>> stages;
+  stages.reserve(report.timeline.size());
   for (const common::TimelineEntry& e : report.timeline) stages.emplace_back(e.stage, e.ms);
   ASSERT_EQ(stages, (std::vector<std::pair<Stage, std::int64_t>>{{Stage::Signal, 11'001},
                                                                  {Stage::Interlock, 11'001},
