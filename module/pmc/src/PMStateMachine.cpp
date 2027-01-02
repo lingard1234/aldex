@@ -347,6 +347,10 @@ std::string_view toString(Alarm a) noexcept {
     case Alarm::CleanRequired: return "PM-CLN-01";
     case Alarm::UnloadWaitTooLong: return "WT-01";
     case Alarm::PulsesStopped: return "PM-PLS-01";
+    case Alarm::MissingPulseOnce: return "FDC-MP-00";
+    case Alarm::PulseDeviation: return "FDC-PK-01";
+    case Alarm::TvLockHigh: return "FDC-TV-01";
+    case Alarm::TvLockTrend: return "FDC-TV-02";
   }
   return "?";
 }

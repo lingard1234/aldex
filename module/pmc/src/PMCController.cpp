@@ -5,14 +5,16 @@
 
 namespace aldex::pmc {
 
-PMCController::PMCController(std::string module, TagService& tags)
+PMCController::PMCController(std::string module, TagService& tags, const FdcParams& fdc)
     : module_(std::move(module)),
       tags_(tags),
       heaterPv_(module_ + ".Heater.TempPV"),
       heaterSv_(module_ + ".Heater.TempSV"),
       pressure_(module_ + ".Chamber.Pressure"),
       gateClosed_(module_ + ".Gate.Closed"),
-      executor_(module_, tags_) {
+      executor_(module_, tags_),
+      fdc_(fdc),
+      alarms_([](const AlarmRecord&) { return true; }) {
   // Retrying every tick would never help, so refuse to start.
   if (!tags_.fits(heaterSv_, ctx_.heaterSetC)) {
     throw std::invalid_argument(heaterSv_ + " cannot hold the setpoint: check its scale");

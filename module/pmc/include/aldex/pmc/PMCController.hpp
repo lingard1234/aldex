@@ -1,8 +1,12 @@
 #pragma once
 // Top level of one process module (spec 7): takes commands, runs the tick, publishes the state.
 
+#include <cstdint>
 #include <string>
+#include <string_view>
 
+#include "aldex/pmc/AlarmManager.hpp"
+#include "aldex/pmc/FdcMonitor.hpp"
 #include "aldex/pmc/PMStateMachine.hpp"
 #include "aldex/pmc/Recipe.hpp"
 #include "aldex/pmc/RecipeExecutor.hpp"
@@ -22,8 +26,15 @@ struct PmSnapshot {
 class PMCController {
 public:
   // module is the tag prefix, e.g. "PM1". tags must outlive the controller.
+  // Without a golden in fdc no pulse is judged.
   // Throws std::invalid_argument if the IO map cannot hold the heater setpoint.
-  PMCController(std::string module, TagService& tags);
+  PMCController(std::string module, TagService& tags, const FdcParams& fdc = {});
+  // The alarm manager asks this object whether a cause is gone.
+  PMCController(const PMCController&) = delete;
+  PMCController& operator=(const PMCController&) = delete;
+  PMCController(PMCController&&) = delete;
+  PMCController& operator=(PMCController&&) = delete;
+  ~PMCController() = default;
 
   CmdResult handle(Cmd c);
   // Starts with the default ProcessRecipe. Refused for a recipe that failed to convert, and while a
@@ -35,8 +46,25 @@ public:
   void tick(int dtMs);
   [[nodiscard]] PmSnapshot snapshot() const;
 
+  [[nodiscard]] const AlarmManager& alarms() const noexcept { return alarms_; }
+  AlarmReply ackAlarm(std::uint32_t id, std::string_view user) {
+    return alarms_.ack(id, user, nowMs_);
+  }
+  AlarmReply clearAlarm(std::uint32_t id, std::string_view user) {
+    return alarms_.clear(id, user, nowMs_);
+  }
+  void newJob() { alarms_.newJob(nowMs_); }
+  // Of the last wafer that reached DONE.
+  [[nodiscard]] const WaferFdc& waferFdc() const noexcept { return waferFdc_; }
+
 private:
   void runPulses(PMState before);
+  void samplePulses();
+  void onStateChange(PMState before);
+  void raise(Alarm code, const AlarmDetail& detail);
+  [[nodiscard]] AlarmDetail detailOf(Alarm code) const;
+  [[nodiscard]] bool leaking() const noexcept;
+  [[nodiscard]] bool causeGone() const noexcept;
 
   std::string module_;
   TagService& tags_;
@@ -48,6 +76,10 @@ private:
   RecipeExecutor executor_;
   PmParams params_;  // of the loaded recipe
   Context ctx_;
+  FdcMonitor fdc_;
+  AlarmManager alarms_;
+  WaferFdc waferFdc_;
+  std::int64_t nowMs_ = 0;  // simulation time since the start
 };
 
 }  // namespace aldex::pmc
