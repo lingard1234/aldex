@@ -7,6 +7,9 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <utility>
+
+#include "aldex/plant/FaultInjector.hpp"
 
 namespace aldex::plant {
 
@@ -27,8 +30,28 @@ struct PlantOutputs {  // read by the PLC
   std::array<bool, 2> aldClosed{true, true};
 };
 
+struct FaultTarget {
+  FaultKind kind = FaultKind::HeaterOpen;
+  Part part = Part::None;
+};
+
 class VirtualPlant {
 public:
+  // The faults of PM1 that change a signal here. The others need HeaterModel, ChamberModel or a
+  // robot, and a label for a fault nobody could see would be a wrong answer key.
+  static constexpr std::array<FaultTarget, 7> kVisibleFaults{{
+      {.kind = FaultKind::HeaterOpen},
+      {.kind = FaultKind::SensorOpen},
+      {.kind = FaultKind::SensorOffset},
+      {.kind = FaultKind::ValveStuckOpen, .part = Part::Ald1},
+      {.kind = FaultKind::ValveStuckOpen, .part = Part::Ald2},
+      {.kind = FaultKind::ValveStuckClosed, .part = Part::Ald1},
+      {.kind = FaultKind::ValveStuckClosed, .part = Part::Ald2},
+  }};
+
+  VirtualPlant() = default;
+  explicit VirtualPlant(FaultInjector faults) : faults_(std::move(faults)) {}
+
   static constexpr std::int64_t kStepNs = 100'000;  // 0.1 ms
 
   // The clock stops at its limit (292 years) instead of overflowing.
@@ -50,8 +73,10 @@ public:
   [[nodiscard]] const PlantOutputs& read() const noexcept { return out_; }
   // Simulation time since the start.
   [[nodiscard]] std::int64_t timeNs() const noexcept { return timeNs_; }
+  [[nodiscard]] const FaultInjector& faults() const noexcept { return faults_; }
 
 private:
+  FaultInjector faults_;  // fixed for the run, so a thread may read it while it steps
   PlantInputs in_;
   PlantOutputs out_;
   std::int64_t timeNs_ = 0;

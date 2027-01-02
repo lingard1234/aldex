@@ -5,10 +5,12 @@
 
 #include <mutex>
 #include <optional>
+#include <ostream>
 
 #include "aldex/common/IoMap.hpp"
 #include "aldex/common/SimDriver.hpp"
 #include "aldex/ipc/Protocol.hpp"
+#include "aldex/plant/FaultInjector.hpp"
 #include "aldex/plant/TimeMode.hpp"
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/plc/RealtimeLoop.hpp"
@@ -27,9 +29,9 @@ public:
 
   // Throws std::invalid_argument if the map lacks a needed tag or cannot hold the setpoint. map
   // must outlive the app. A bad interlock table does not stop the start: see SoftPlc.
-  // Realtime starts the plant and PLC threads here.
+  // Realtime starts the plant and PLC threads here, so the faults must be known by now.
   ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks,
-            plant::TimeMode mode = plant::TimeMode::Virtual);
+            plant::TimeMode mode = plant::TimeMode::Virtual, plant::FaultInjector faults = {});
 
   // Replaces the default recipe. False while a wafer is processed.
   [[nodiscard]] bool loadRecipe(const pmc::ConvertedRecipe& recipe) {
@@ -43,6 +45,9 @@ public:
   // Realtime only: ends the threads and returns how well the scans kept their period. The app must
   // not tick after that.
   std::optional<plc::RealtimeReport> stopRealtime();
+
+  // The faults that happened so far (PLT-06 [3]). In realtime only after stopRealtime().
+  void writeFaultLabels(std::ostream& out, const plant::TimeSettings& settings) const;
 
   // Answers one frame from the CTC.
   [[nodiscard]] ipc::Bytes handle(const ipc::Frame& frame);

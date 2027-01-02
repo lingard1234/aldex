@@ -1,19 +1,20 @@
 # The Module process. Until the PLC is a separate process (W9), it also hosts the Soft PLC and the
 # plant, so this is the only place that links module/ and field/ together.
-add_library(aldex_module_app src/ModuleApp.cpp src/Config.cpp)
+add_library(aldex_module_app src/ModuleApp.cpp src/Config.cpp src/Options.cpp)
 target_include_directories(aldex_module_app PUBLIC include)
 target_link_libraries(aldex_module_app PUBLIC aldex_pmc aldex_plc aldex_ipc PRIVATE yaml-cpp::yaml-cpp aldex_warnings)
 
 add_executable(aldex_module src/main.cpp)
 target_link_libraries(aldex_module PRIVATE aldex_module_app aldex_warnings)
 
-add_executable(module_app_tests tests/module_app_test.cpp tests/config_test.cpp
+add_executable(module_app_tests tests/module_app_test.cpp tests/config_test.cpp tests/options_test.cpp
   tests/fault_response_plan_test.cpp tests/timing_profile_test.cpp tests/recipe_run_test.cpp)
 target_link_libraries(module_app_tests PRIVATE aldex_module_app aldex_testing
   aldex_warnings yaml-cpp::yaml-cpp GTest::gtest_main)
 target_compile_definitions(module_app_tests PRIVATE
   ALDEX_IO_MAP_CSV="${PROJECT_SOURCE_DIR}/common/io_map.csv"
   ALDEX_INTERLOCKS_YAML="${PROJECT_SOURCE_DIR}/field/plc/interlocks.yaml"
+  ALDEX_FAULT_SCENARIO_YAML="${PROJECT_SOURCE_DIR}/config/fault-scenario.example.yaml"
   ALDEX_CONFIG_YML="${PROJECT_SOURCE_DIR}/config/aldex.yml"
   ALDEX_TIMING_PROFILE_YAML="${PROJECT_SOURCE_DIR}/config/timing-profile.yaml")
 gtest_discover_tests(module_app_tests)

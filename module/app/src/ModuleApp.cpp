@@ -22,8 +22,9 @@ constexpr std::array<std::pair<std::string_view, pmc::Cmd>, 7> kCommands{{
 
 }  // namespace
 
-ModuleApp::ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks, plant::TimeMode mode)
-    : field_(map, std::move(interlocks)),
+ModuleApp::ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks, plant::TimeMode mode,
+                     plant::FaultInjector faults)
+    : field_(map, std::move(interlocks), std::move(faults)),
       driver_(field_.plc().memory(), &plcLock_),
       tags_(map, driver_),
       pm1_("PM1", tags_) {
@@ -49,6 +50,10 @@ void ModuleApp::tick() {
 std::optional<plc::RealtimeReport> ModuleApp::stopRealtime() {
   if (!realtime_) return std::nullopt;
   return realtime_->stop();
+}
+
+void ModuleApp::writeFaultLabels(std::ostream& out, const plant::TimeSettings& settings) const {
+  field_.plant().faults().writeLabels(out, settings, field_.nowNs());
 }
 
 ipc::Bytes ModuleApp::handle(const ipc::Frame& frame) {

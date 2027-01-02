@@ -5,6 +5,7 @@
 #include <chrono>
 #include <fstream>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -107,6 +108,39 @@ TEST_F(ModuleAppTest, RealtimeModeRunsTheSameLoopOnTheClock) {
   const auto report = app_->stopRealtime();
   ASSERT_TRUE(report.has_value());
   EXPECT_GT(report.value_or(plc::RealtimeReport{}).scan.scans, 0U);
+}
+
+// PLT-06: from the request to the state the CTC sees and to the label.
+TEST_F(ModuleAppTest, InjectedFaultShowsInTheStateAndInTheLabels) {
+  plant::FaultInjector faults;
+  ASSERT_EQ(
+      faults.inject(
+          {.kind = plant::FaultKind::SensorOffset, .startNs = 30'000'000, .strength = 8.0}, 0),
+      plant::FaultError::None);
+  app_ = std::make_unique<app::ModuleApp>(io_.map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML),
+                                          plant::TimeMode::Virtual, faults);
+  ticks(3);
+  EXPECT_DOUBLE_EQ(app_->state().heaterC, 300.0);
+  ticks(1);
+  EXPECT_DOUBLE_EQ(app_->state().heaterC, 308.0);
+  std::ostringstream labels;
+  app_->writeFaultLabels(labels, {.seed = 42});
+  EXPECT_EQ(labels.str(),
+            "time_mode=virtual speed=1x seed=42\n"
+            "kind,module,part,start_ns,end_ns,strength\n"
+            "SENSOR_OFFSET,PM1,,30000000,40000000,8\n");
+}
+
+TEST_F(ModuleAppTest, InjectedFaultHappensInRealtimeToo) {
+  plant::FaultInjector faults;
+  ASSERT_EQ(faults.inject({.kind = plant::FaultKind::SensorOffset, .strength = 8.0}, 0),
+            plant::FaultError::None);
+  app_ = std::make_unique<app::ModuleApp>(io_.map, plc::loadInterlocks(ALDEX_INTERLOCKS_YAML),
+                                          plant::TimeMode::Realtime, faults);
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  ticks(1);
+  while (app_->state().heaterC != 308.0 && std::chrono::steady_clock::now() < deadline) ticks(1);
+  EXPECT_DOUBLE_EQ(app_->state().heaterC, 308.0);
 }
 
 // Nothing measured a clock, so there is nothing to report.
