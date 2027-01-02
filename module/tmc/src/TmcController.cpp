@@ -240,7 +240,8 @@ TmcEvent TmcController::tickTransfer(Arm& arm, int dtMs) {
   for (std::size_t a = 0; a < kAxes; ++a) {
     const double error = std::abs(tags_.value(arm.positionTags.at(a)) - arm.target.at(a));
     // REAL32 registers round in the seventh digit, and the encoder may sit right on the limit.
-    inPosition = inPosition && error <= teaching_.tolerance.at(a) + 1e-4;
+    const double rounding = 1e-4 + 2e-7 * std::abs(arm.target.at(a));
+    inPosition = inPosition && error <= teaching_.tolerance.at(a) + rounding;
   }
   arm.inPositionMs = inPosition ? arm.inPositionMs + dtMs : 0;
 

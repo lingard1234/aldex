@@ -177,6 +177,35 @@ TEST_F(WaferTransfer, ChamberGateRequestEndsWithThePermissionUntilTheGateIsOpen)
   EXPECT_TRUE(gateRequested(false));
 }
 
+// The plant says "arrived" for an encoder at 2047.07 here. Rounded to REAL32 the same distance
+// looks 0.0001 longer, and a robot that stops there gives no timeout either.
+TEST_F(WaferTransfer, RoundingInTheRegistersDoesNotHideAnArrival) {
+  common::PlcMemory memory;
+  common::SimDriver driver(memory);
+  pmc::TagService tags(io_.map, driver);
+  ASSERT_EQ(driver.connect(), common::PlcStatus::Ok);
+  tmc::Teaching teaching;
+  teaching.atm[0] = {.thetaDeg = 90.0, .extendMm = 2047.120047, .lowZMm = 10.0, .liftMm = 6.0};
+  teaching.tolerance = {0.05, 0.005, 0.05};
+  tmc::TmcController tmc(tags, teaching);
+  const auto load = [&](const char* tag) { return common::loadTag(memory, io_.map.at(tag)); };
+  const auto set = [&](const char* tag, double value) {
+    ASSERT_TRUE(common::storeTag(memory, io_.map.at(tag), value));
+  };
+  set("LP.SlotMap.1", 1.0);
+  for (const char* tag : {"LLA.Door.Closed", "LLA.Gate.Closed"}) set(tag, 1.0);
+  (void)tags.poll();
+  ASSERT_EQ(tmc.handle("MOVE LP1 LLA", "NONE").reason, "NONE");
+  for (int i = 0; i < 5 * kTicksPerS && load("ATM.Z.Target") < 16.0; ++i) {
+    (void)tags.poll();
+    (void)tmc.tick(app::ModuleApp::kTickMs, true);
+    set("ATM.Theta.Position", load("ATM.Theta.Target"));
+    set("ATM.Z.Position", load("ATM.Z.Target"));
+    set("ATM.R.Position", load("ATM.R.Target") > 0.0 ? 2047.07 : 0.0);
+  }
+  EXPECT_DOUBLE_EQ(load("ATM.Z.Target"), 16.0);  // arrived, so it lifts the wafer
+}
+
 TEST_F(WaferTransfer, MaintenanceCannotStartWhileAWaferIsOnItsWay) {
   ASSERT_NO_FATAL_FAILURE(finish("MOVE LP1 LLA", TmcEventKind::Moved));
   ASSERT_NO_FATAL_FAILURE(finish("PUMP LLA", TmcEventKind::Pumped));
