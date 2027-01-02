@@ -74,8 +74,7 @@ struct Pm {
   std::array<int, 2> pulses{};
   std::array<int, 2> openMs{};   // of the pulse going on
   std::array<int, 2> widthMs{};  // of the last pulse
-  plant::VirtualPlant plant{plant::loadPlantParams(ALDEX_PM_YAML, ALDEX_TIMING_PROFILE_YAML),
-                            42};
+  plant::VirtualPlant plant{plant::loadPlantParams(ALDEX_PM_YAML, ALDEX_TIMING_PROFILE_YAML), 42};
   plc::SoftPlc plc;
   common::SimDriver driver;
   pmc::TagService tags;
