@@ -34,6 +34,7 @@ struct ConductancePoint {
 struct ChamberParams {
   double volumeL = 0.0;
   double overPressureTorr = 0.0;
+  double throttleStrokeMs = 0.0;              // from closed to fully open
   std::vector<ConductancePoint> conductance;  // C(phi), 0 to 100 %, linear in between
   std::array<double, 2> pulseSccm{};          // ALD1, ALD2
   MfcParams mfc;
@@ -101,11 +102,24 @@ private:
   double flowSccm_ = 0.0;
 };
 
+// The motor of the throttle valve: towards its command at constant speed. Starts closed.
+class ThrottleDrive {
+public:
+  explicit ThrottleDrive(double strokeMs) noexcept;
+  // One 0.1 ms step. The command is limited to 0..100, NaN counts as 0.
+  void step(double commandPct) noexcept;
+  [[nodiscard]] double positionPct() const noexcept { return positionPct_; }
+
+private:
+  double stepPct_;
+  double positionPct_ = 0.0;
+};
+
 struct ChamberInputs {
   std::array<double, 2> mfcSetSccm{};  // N2 carrier A, B
   std::array<bool, 2> purgeOpen{};     // purge valve of carrier A, B
   std::array<bool, 2> aldOpen{};       // ALD1 (TMA), ALD2 (H2O)
-  double throttlePct = 0.0;            // phi, limited to 0..100, NaN counts as 0
+  double throttlePct = 0.0;  // phi, where the valve is, limited to 0..100, NaN counts as 0
   bool pumpOn = false;
 };
 

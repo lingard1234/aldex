@@ -33,6 +33,17 @@ SoftPlc::SoftPlc(const common::IoMap& map, InterlockTable interlocks)
       mfcAFlow_(map.at("PM1.MFC.A.FlowSV")),
       mfcBFlow_(map.at("PM1.MFC.B.FlowSV")),
       throttle_(map.at("PM1.Throttle.PositionSV")),
+      throttlePv_(map.at("PM1.Throttle.PositionPV")),
+      pressureSv_(map.at("PM1.Chamber.PressureSV")),
+      pressureGains_{{{.torr = map.at("PM1.Pressure.Gain1.Torr"),
+                       .kp = map.at("PM1.Pressure.Gain1.Kp"),
+                       .ki = map.at("PM1.Pressure.Gain1.Ki")},
+                      {.torr = map.at("PM1.Pressure.Gain2.Torr"),
+                       .kp = map.at("PM1.Pressure.Gain2.Kp"),
+                       .ki = map.at("PM1.Pressure.Gain2.Ki")},
+                      {.torr = map.at("PM1.Pressure.Gain3.Torr"),
+                       .kp = map.at("PM1.Pressure.Gain3.Kp"),
+                       .ki = map.at("PM1.Pressure.Gain3.Ki")}}},
       interlocks_(std::move(interlocks)) {
   // PM2, PM3 and the load locks do not exist yet and nothing can open them. Without this their
   // missing switches would keep the PM1 gate shut (IL-09). Remove each one when it is wired.
@@ -62,6 +73,7 @@ void SoftPlc::readInputs(const plant::PlantOutputs& in) {
   // For the PC. A value the register cannot hold leaves the old one, the interlocks use in_.
   (void)common::storeTag(memory_, heaterPv_, in.heaterC);
   (void)common::storeTag(memory_, pressure_, in.chamberTorr);
+  (void)common::storeTag(memory_, throttlePv_, in.throttlePct);
   (void)common::storeTag(memory_, gateClosed_, in.gateClosed ? 1.0 : 0.0);
 }
 
@@ -77,6 +89,19 @@ PulseSequencer::In SoftPlc::pulseInputs() const {
           .leads = {ValveLead{.openMs = ms(ald1OpenLead_), .closeMs = ms(ald1CloseLead_)},
                     ValveLead{.openMs = ms(ald2OpenLead_), .closeMs = ms(ald2CloseLead_)}},
           .closed = {in_.closed[at(Output::Pm1Ald1)], in_.closed[at(Output::Pm1Ald2)]}};
+}
+
+PressureControl::In SoftPlc::pressureInputs() const {
+  PressureControl::In in{.setTorr = common::loadTag(memory_, pressureSv_),
+                         .pressureTorr = in_.analog[at(Analog::Pm1Torr)],
+                         .positionPct = common::loadTag(memory_, throttle_)};
+  for (std::size_t i = 0; i < in.gains.size(); ++i) {
+    const GainTags& tags = pressureGains_[i];
+    in.gains[i] = {.pv = common::loadTag(memory_, tags.torr),
+                   .gains = {.kp = common::loadTag(memory_, tags.kp),
+                             .ki = common::loadTag(memory_, tags.ki)}};
+  }
+  return in;
 }
 
 void SoftPlc::execute() {
@@ -119,7 +144,7 @@ void SoftPlc::execute() {
           .purgeOpen = {(valves & common::kValvePurgeA) != 0 || (noTableYet && n2Sccm[0] > 0.0),
                         (valves & common::kValvePurgeB) != 0 || (noTableYet && n2Sccm[1] > 0.0)},
           .mfcSetSccm = n2Sccm,
-          .throttlePct = common::loadTag(memory_, throttle_)};
+          .throttlePct = pressureLoop_.execute(pressureInputs())};
 
   (void)common::storeTag(memory_, pulseDone_, sequencer_.state() == PulseState::Done ? 1.0 : 0.0);
   (void)common::storeTag(memory_, pulseState_, static_cast<double>(sequencer_.state()));

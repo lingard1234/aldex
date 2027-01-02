@@ -1,7 +1,9 @@
 #pragma once
 // Top level of one process module (spec 7): takes commands, runs the tick, publishes the state.
 
+#include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -61,6 +63,7 @@ public:
 private:
   void runPulses(PMState before);
   void writeSetpoints();
+  void writePressureGains();
   void samplePulses();
   void onStateChange(PMState before);
   void raise(Alarm code, const AlarmDetail& detail);
@@ -77,6 +80,8 @@ private:
   std::string mfcA_;
   std::string mfcB_;
   std::string throttle_;
+  std::string throttlePv_;
+  std::string pressureSv_;
   PMStateMachine machine_;
   RecipeExecutor executor_;
   PmParams params_;  // of the loaded recipe
@@ -84,7 +89,11 @@ private:
   FdcMonitor fdc_;
   AlarmManager alarms_;
   WaferFdc waferFdc_;
-  std::int64_t nowMs_ = 0;  // simulation time since the start
+  bool gainsSent_ = false;
+  // Where the throttle valve stood at the end of the last STAB. ALD keeps it there.
+  double lockPct_ = params_.processThrottlePct;
+  std::optional<double> waferLockPct_;  // empty until this wafer has finished its STAB
+  std::int64_t nowMs_ = 0;              // simulation time since the start
 };
 
 }  // namespace aldex::pmc

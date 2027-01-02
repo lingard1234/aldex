@@ -16,8 +16,9 @@ struct PmParams {
   int pumpMinMs = 6'000;
   int pumpMaxMs = 20'000;
   double basePressureTorr = 0.05;
-  // The throttle position that gives 1.00 Torr at 200 sccm per line. It stands in for pressure
-  // control and for the learned position until PMC-04.
+  double processTorr = 1.0;  // the PLC holds it with the throttle valve
+  // About where the throttle valve gives 1.00 Torr at 200 sccm per line. Only for pulses before the
+  // first wafer has shown the right position, such as SEASON.
   double processThrottlePct = 38.0;
   int unloadWaitMs = 20'000;
   int gateInhibitMs = 15'000;

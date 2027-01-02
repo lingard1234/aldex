@@ -22,14 +22,15 @@ struct PlantInputs {        // written by the PLC
   std::array<bool, 2> aldOpen{};       // ALD1 (TMA), ALD2 (H2O)
   std::array<bool, 2> purgeOpen{};     // N2 carrier A, B
   std::array<double, 2> mfcSetSccm{};  // N2 carrier A, B
-  double throttlePct = 0.0;            // 0 closed, 100 fully open
+  double throttlePct = 0.0;            // command, 0 closed, 100 fully open
 };
 
 struct PlantOutputs {  // read by the PLC
   double heaterC = 25.0;
   bool heaterSensorBreak = false;
   double chamberTorr = 0.02;
-  double tmTorr = 0.10;  // transfer module, the value the PMC assumes too
+  double tmTorr = 0.10;      // transfer module, the value the PMC assumes too
+  double throttlePct = 0.0;  // where the valve is
   bool gateClosed = true;
   std::array<bool, 2> aldClosed{true, true};
 };
@@ -96,6 +97,7 @@ private:
 
   FaultInjector faults_;  // fixed for the run, so a thread may read it while it steps
   HeaterModel heater_;
+  ThrottleDrive throttle_;
   ChamberModel chamber_;
   PlantInputs in_;
   PlantOutputs out_;

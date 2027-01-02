@@ -4,7 +4,7 @@ add_library(aldex_plant plant/src/HeaterModel.cpp plant/src/ChamberModel.cpp
 target_include_directories(aldex_plant PUBLIC plant/include)
 target_link_libraries(aldex_plant PRIVATE yaml-cpp::yaml-cpp aldex_warnings)
 
-add_library(aldex_plc plc/src/SoftPlc.cpp plc/src/ScanStats.cpp plc/src/FunctionBlocks.cpp plc/src/Pid.cpp
+add_library(aldex_plc plc/src/SoftPlc.cpp plc/src/ScanStats.cpp plc/src/FunctionBlocks.cpp plc/src/Pid.cpp plc/src/PressureControl.cpp
   plc/src/Interlocks.cpp plc/src/PulseSequencer.cpp plc/src/VirtualField.cpp plc/src/RealtimeLoop.cpp)
 find_package(Threads REQUIRED)
 target_include_directories(aldex_plc PUBLIC plc/include)
@@ -14,7 +14,7 @@ target_link_libraries(aldex_plc PUBLIC aldex_common aldex_plant
 # Tests planned from the spec.
 add_executable(field_tests plant/tests/plant_plan_test.cpp
   plant/tests/fault_injector_test.cpp plant/tests/fault_scenario_test.cpp plc/tests/plc_plan_test.cpp
-  plc/tests/time_mode_test.cpp plc/tests/realtime_test.cpp plc/tests/pid_test.cpp)
+  plc/tests/time_mode_test.cpp plc/tests/realtime_test.cpp plc/tests/pid_test.cpp plc/tests/pressure_control_test.cpp)
 target_link_libraries(field_tests PRIVATE aldex_plant aldex_testing aldex_warnings GTest::gtest_main)
 target_compile_definitions(field_tests PRIVATE
   ALDEX_PM_PARAMS_YAML="${CMAKE_CURRENT_SOURCE_DIR}/plant/pm_v1.yaml"

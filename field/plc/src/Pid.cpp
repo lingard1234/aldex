@@ -8,16 +8,33 @@
 
 namespace aldex::plc {
 
-Pid::Pid(PidParams params) : p_(std::move(params)) {
-  bool ok = !p_.gains.empty() && std::isfinite(p_.periodS) && p_.periodS > 0.0 &&
-            std::isfinite(p_.filterS) && p_.filterS >= 0.0 && std::isfinite(p_.outMin) &&
-            std::isfinite(p_.outMax) && p_.outMin < p_.outMax;
-  for (std::size_t i = 0; i < p_.gains.size(); ++i) {
-    const auto& [pv, g] = p_.gains[i];
-    ok = ok && std::isfinite(pv) && std::isfinite(g.kp) && std::isfinite(g.ki) &&
-         std::isfinite(g.kd) && (i == 0 || p_.gains[i - 1].pv < pv);
+namespace {
+
+bool usable(std::span<const PidGainPoint> gains) noexcept {
+  for (std::size_t i = 0; i < gains.size(); ++i) {
+    const auto& [pv, g] = gains[i];
+    if (!std::isfinite(pv) || !std::isfinite(g.kp) || !std::isfinite(g.ki) ||
+        !std::isfinite(g.kd) || (i > 0 && !(gains[i - 1].pv < pv))) {
+      return false;
+    }
   }
-  if (!ok) throw std::invalid_argument("unusable PID parameters");
+  return !gains.empty();
+}
+
+}  // namespace
+
+Pid::Pid(PidParams params) : p_(std::move(params)) {
+  if (!usable(p_.gains) || !std::isfinite(p_.periodS) || p_.periodS <= 0.0 ||
+      !std::isfinite(p_.filterS) || p_.filterS < 0.0 || !std::isfinite(p_.outMin) ||
+      !std::isfinite(p_.outMax) || p_.outMin >= p_.outMax) {
+    throw std::invalid_argument("unusable PID parameters");
+  }
+}
+
+bool Pid::setGains(std::span<const PidGainPoint> gains) {
+  if (!usable(gains)) return false;
+  p_.gains.assign(gains.begin(), gains.end());
+  return true;
 }
 
 PidGains Pid::gainsAt(double pv) const noexcept {

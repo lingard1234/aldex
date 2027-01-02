@@ -2,11 +2,14 @@
 // Soft PLC, one 1 ms scan at a time (PLC-01): copy all inputs, run the logic, write all outputs.
 // Only PM1 is wired. The interlocks already know the whole tool.
 
+#include <array>
+
 #include "aldex/common/IoMap.hpp"
 #include "aldex/common/PlcMemory.hpp"
 #include "aldex/plant/VirtualPlant.hpp"
 #include "aldex/plc/HeaterControl.hpp"
 #include "aldex/plc/Interlocks.hpp"
+#include "aldex/plc/PressureControl.hpp"
 #include "aldex/plc/PulseSequencer.hpp"
 
 namespace aldex::plc {
@@ -35,6 +38,15 @@ public:
 
 private:
   [[nodiscard]] PulseSequencer::In pulseInputs() const;
+  [[nodiscard]] PressureControl::In pressureInputs() const;
+
+  // The registers of one point of the gain table.
+  struct GainTags {
+    const common::IoTag& torr;
+    const common::IoTag& kp;
+    const common::IoTag& ki;
+  };
+
   common::PlcMemory memory_;
   const common::IoTag& heaterPv_;
   const common::IoTag& heaterSv_;
@@ -59,10 +71,14 @@ private:
   const common::IoTag& mfcAFlow_;
   const common::IoTag& mfcBFlow_;
   const common::IoTag& throttle_;
+  const common::IoTag& throttlePv_;
+  const common::IoTag& pressureSv_;
+  std::array<GainTags, PressureControl::kGainPoints> pressureGains_;
 
   InterlockInputs in_;
   PulseSequencer sequencer_;
   HeaterControl heater_;
+  PressureControl pressureLoop_;
   Interlocks interlocks_;
   plant::PlantInputs out_;
 };
