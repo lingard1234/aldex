@@ -12,7 +12,11 @@
 #include <vector>
 
 #include "aldex/app/ModuleApp.hpp"
+#include "aldex/common/PlcMemory.hpp"
+#include "aldex/common/SimDriver.hpp"
 #include "aldex/pmc/Recipe.hpp"
+#include "aldex/pmc/TagService.hpp"
+#include "aldex/tmc/TmcController.hpp"
 
 using namespace aldex;
 using tmc::TmcEventKind;
@@ -137,6 +141,36 @@ TEST_F(WaferTransfer, ChamberGateIsRefusedWhileALoadLockGateIsOpen) {
   EXPECT_EQ(send("PM1", "GATE_REQ"), "IL09_OTHER_GATE");
   ASSERT_NO_FATAL_FAILURE(waitFor(TmcEventKind::Moved));
   EXPECT_EQ(send("PM1", "GATE_REQ"), "NONE");
+}
+
+// The TMC alone, with the sensors set by hand: a gate that the PLC still holds shut must not open
+// after PM1 has taken its permission back. An open one stays, because the arm may be inside.
+TEST_F(WaferTransfer, ChamberGateRequestEndsWithThePermissionUntilTheGateIsOpen) {
+  common::PlcMemory memory;
+  common::SimDriver driver(memory);
+  pmc::TagService tags(io_.map, driver);
+  ASSERT_EQ(driver.connect(), common::PlcStatus::Ok);
+  tmc::TmcController tmc(tags, {});
+  const auto set = [&](const char* tag, double value) {
+    ASSERT_TRUE(common::storeTag(memory, io_.map.at(tag), value));
+  };
+  const auto gateRequested = [&](bool allowed) {
+    (void)tags.poll();
+    (void)tmc.tick(app::ModuleApp::kTickMs, allowed);
+    return common::loadTag(memory, io_.map.at("PM1.Gate.Open")) != 0.0;
+  };
+  for (const char* tag : {"LLA.Door.Closed", "LLA.Gate.Closed", "PM1.Gate.Closed"}) set(tag, 1.0);
+  set("PM1.Wafer.Present", 1.0);
+  (void)tags.poll();
+  ASSERT_TRUE(tmc.handle("PUMP LLA", "NONE").accepted);
+  for (int i = 0; i < 10 * kTicksPerS; ++i) ASSERT_FALSE(gateRequested(true));
+  ASSERT_EQ(tmc.handle("MOVE PM1 LLA", "NONE").reason, "NONE");
+
+  EXPECT_TRUE(gateRequested(true));
+  EXPECT_FALSE(gateRequested(false));
+  EXPECT_TRUE(gateRequested(true));
+  set("PM1.Gate.Closed", 0.0);
+  EXPECT_TRUE(gateRequested(false));
 }
 
 TEST_F(WaferTransfer, MaintenanceCannotStartWhileAWaferIsOnItsWay) {

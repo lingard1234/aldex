@@ -53,6 +53,8 @@ AxisParams readAxis(const YAML::Node& axes, const std::string& key) {
                .frictionPerS = readNotNegative(axis, "friction_per_s", name + ".friction_per_s"),
                .resolution = readPositive(axis, "resolution", name + ".resolution"),
                .tolerance = readPositive(axis, "tolerance", name + ".tolerance")};
+  // More would make the 0.1 ms steps unstable.
+  require(p.frictionPerS <= 1000.0, name + ".friction_per_s", "0 to 1000");
   // Otherwise rounding alone could keep the axis from ever looking reached.
   require(p.tolerance > p.resolution, name + ".tolerance", "greater than the resolution");
   return p;
@@ -127,7 +129,8 @@ void RobotAxis::step(double target) noexcept {
                 kPositionGainPerS * distance});
   const double drive = std::clamp(kSpeedGainPerS * (std::copysign(wanted, error) - speed_),
                                   -p_.maxAccel, p_.maxAccel);
-  accel_ = drive - p_.frictionPerS * speed_;
+  // Friction helps to brake, but the drive then gives less, so the limit holds for the sum.
+  accel_ = std::clamp(drive - p_.frictionPerS * speed_, -p_.maxAccel, p_.maxAccel);
   speed_ += accel_ * kStepS;
   position_ += speed_ * kStepS;
 }
@@ -142,7 +145,7 @@ double RobotAxis::encoder() const noexcept {
 }
 
 bool RobotAxis::near(double target) const noexcept {
-  return std::abs(target - position_) <= p_.tolerance;
+  return std::abs(target - encoder()) <= p_.tolerance;
 }
 
 RobotModel::RobotModel(const RobotParams& params, std::uint64_t seed)

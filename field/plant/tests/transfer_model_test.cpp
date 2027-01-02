@@ -101,8 +101,7 @@ TEST(PLT03, AxesReachTheTargetWithinTheirLimitsAndWithoutOvershoot) {
       const RobotAxis& axis = robot.axis(a);
       ASSERT_LE(axis.position(), kFar.at(a) + limit.resolution);
       ASSERT_LE(std::abs(axis.speed()), limit.maxSpeed);
-      ASSERT_LE(std::abs(axis.accel()),
-                limit.maxAccel + limit.frictionPerS * limit.maxSpeed + 1e-9);
+      ASSERT_LE(std::abs(axis.accel()), limit.maxAccel);
       top.at(a) = std::max(top.at(a), axis.speed());
     }
   }
@@ -119,6 +118,18 @@ TEST(PLT03, EncoderCountsInHundredthsOfAMillimetre) {
   run(robot, 3000, {1.0 / 3.0, 0.0, 0.0});
   EXPECT_NEAR(robot.axis(0).position(), 1.0 / 3.0, 1e-5);
   EXPECT_NEAR(robot.axis(0).encoder(), 0.33, 1e-9);
+}
+
+// The TMC judges by the encoder. If the robot arrived by its true position only, a robot that got
+// stuck right there would never time out and the TMC would wait forever.
+TEST(PLT03, RobotHasArrivedWhenItsEncoderSaysSo) {
+  const std::array<double, kAxes> target{0.0, 90.0002, 0.0};
+  const double tolerance = params().robot.axes[1].tolerance;
+  RobotModel robot = makeRobot();
+  while (std::abs(target[1] - robot.axis(1).position()) > tolerance) robot.step(target, false);
+  ASSERT_GT(std::abs(target[1] - robot.axis(1).encoder()), tolerance);
+  for (int i = 0; i < 4000 * kStepsPerMs; ++i) robot.step(target, true);
+  EXPECT_TRUE(robot.motionTimeout());
 }
 
 // Exception: 3 s without reaching the target.
@@ -275,6 +286,7 @@ TEST(PLT03, UnusableParametersAreRejectedByName) {
     EXPECT_NE(error.find(key), std::string::npos) << to << " gave: " << error;
   };
   names("max_speed: 1000", "max_speed: 0", "axes.r.max_speed");
+  names("friction_per_s: 0.2", "friction_per_s: 30000", "axes.r.friction_per_s");
   names("resolution: 0.001", "resolution: 0.1", "axes.theta.tolerance");
   names("motion_timeout_ms: 3000", "", "motion_timeout_ms");
   names("rate_per_s: 10", "rate_per_s: -1", "slip.rate_per_s");
