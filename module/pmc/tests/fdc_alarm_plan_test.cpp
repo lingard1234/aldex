@@ -121,6 +121,25 @@ TEST(FdcMonitor, DeviationAbove10PercentIsAWarning) {
   fdc.startRun();
   EXPECT_EQ(fdc.onPulseEnd(tma(0.5 * kGolden[0])).code, Alarm::PulseDeviation);
 }
+// Gas of a pulse is gone again after its purge. A rise that stays comes from something else, such
+// as the chamber filling up after a pump-down, and says nothing about the valve.
+TEST(FdcMonitor, RiseThatStaysIsNotJudged) {
+  FdcMonitor fdc = monitor();
+  (void)fdc.onPulseEnd(tma(0.0));
+  ASSERT_TRUE(fdc.valveSuspect());
+  Pulse filling = tma(kGolden[0]);
+  filling.baseTorr = 0.02;
+  filling.peakTorr = filling.endTorr = 1.0;
+  EXPECT_EQ(fdc.onPulseEnd(filling).code, Alarm::None);
+  EXPECT_TRUE(fdc.valveSuspect());
+  EXPECT_EQ(fdc.consecutiveMissed(), 1);
+  EXPECT_EQ(fdc.closeWafer(std::nullopt).dp[0].count, 1);
+
+  Pulse good = tma(kGolden[0]);
+  good.endTorr = good.baseTorr + 0.1 * kGolden[0];  // not quite purged yet
+  EXPECT_EQ(fdc.onPulseEnd(good).code, Alarm::None);
+  EXPECT_FALSE(fdc.valveSuspect());
+}
 TEST(FdcMonitor, EachPmHasItsOwnGolden) {
   FdcMonitor pm1 = monitor();
   FdcMonitor pm3 = monitor({1.04 * kGolden[0], 1.04 * kGolden[1]});

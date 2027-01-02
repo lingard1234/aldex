@@ -116,3 +116,33 @@ TEST_F(FdcRun, SlowValveIsNotAMissingPulse) {
   }
   EXPECT_EQ(pm1->pm.snapshot().waferCycles, 40);
 }
+
+// The chamber comes from the leak check almost empty and fills up during the first SEASON cycle.
+// That rise is no pulse: it must not warn, and it must not make a stuck valve look repaired.
+TEST_F(FdcRun, FillingTheChamberInSeasonIsNotAPulse) {
+  const auto seasonOf = [this](plant::FaultInjector faults) {
+    auto pm1 = make(std::move(faults));
+    pm1->run(app_test::kWarmUpMs);
+    EXPECT_TRUE(pm1->pm.handle(pmc::Cmd::Disable).accepted);
+    EXPECT_TRUE(pm1->pm.handle(pmc::Cmd::StartPm).accepted);
+    EXPECT_TRUE(pm1->runUntil(PMState::Season));
+    return pm1;
+  };
+  const auto good = seasonOf({});
+  ASSERT_TRUE(good->runUntil(PMState::Monitor));
+  EXPECT_TRUE(good->pm.alarms().records().empty());
+
+  // The filling takes the whole first cycle (0.84 Torr at its H2O pulse, 1.00 Torr at its end), so
+  // the pulses of the second and the third are the first two that can be seen missing.
+  for (const Part part : {Part::Ald1, Part::Ald2}) {
+    const auto stuck =
+        seasonOf(app_test::oneFault({.kind = FaultKind::ValveStuckClosed, .part = part}));
+    ASSERT_TRUE(stuck->runUntil(PMState::Disabled));
+    const std::vector<pmc::AlarmRecord>& records = stuck->pm.alarms().records();
+    ASSERT_EQ(records.size(), 2U);
+    EXPECT_EQ(records[0].code, Alarm::MissingPulseOnce);
+    EXPECT_EQ(records[0].detail.cycle, 2);
+    EXPECT_EQ(records[1].code, Alarm::MissingPulse);
+    EXPECT_EQ(records[1].detail.cycle, 3);
+  }
+}

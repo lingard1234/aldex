@@ -25,7 +25,8 @@ struct Pulse {
   AldSource source = AldSource::None;
   double baseTorr = 0.0;
   double peakTorr = 0.0;
-  int cycle = 0;  // from 1
+  int cycle = 0;         // from 1
+  double endTorr = 0.0;  // after its purge
 };
 
 // What the PMC knows at one tick.
@@ -78,7 +79,8 @@ public:
   void discardPulse() noexcept { pulse_.source = AldSource::None; }
 
   // Returns MP-00 or PK-01 (once per run). The second miss in a row is no warning but the alarm
-  // MP-01, which PMStateMachine raises from consecutiveMissed().
+  // MP-01, which PMStateMachine raises from consecutiveMissed(). A rise that is still there after
+  // the purge is not judged: the chamber is filling up, as in the first cycle of SEASON.
   FdcWarning onPulseEnd(const Pulse& pulse) noexcept;
   // ALD1 and ALD2 are counted apart: a good H2O pulse says nothing about the TMA valve.
   [[nodiscard]] int consecutiveMissed() const noexcept;
