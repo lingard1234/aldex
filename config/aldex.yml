@@ -7,6 +7,7 @@ module:
   recipe: fast_simulation # timing_profile의 recipes에서 고른다
   interlocks: ../field/plc/interlocks.yaml # 하드 인터락 표. 읽지 못하면 위험한 출력을 모두 끈 채 돈다
   robot_params: ../field/plant/robot_v1.yaml # 로봇, 로드락 모델과 티칭 위치
+  blackbox_dir: ../data/blackbox # 알람이 나면 전후 신호와 원인 보고서를 두는 폴더
   command_port: 7101
   state_port: 7102
   state_period_ms: 100 # 10의 배수. 시뮬레이션 시간 기준

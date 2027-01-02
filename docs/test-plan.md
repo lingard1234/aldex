@@ -24,7 +24,8 @@
 | W2 | 실제 시간 모드 (PLT-04의 2) | [`realtime_test.cpp`](../field/plc/tests/realtime_test.cpp) | 6 (구현) |
 | W2 | 레시피 변환과 실행 (PMC-01) | [`recipe_test.cpp`](../module/pmc/tests/recipe_test.cpp), [`recipe_run_test.cpp`](../module/app/tests/recipe_run_test.cpp) | 31 (구현) |
 | W2~W4 | PC와 PLC 통신 (PIF-01~05) | [`plc_interface_plan_test.cpp`](../module/pmc/tests/plc_interface_plan_test.cpp) | 27 |
-| W3~W4 | Soft PLC, 하드 인터락, 블랙박스 (PLC-01~04, 07, IPC-01, BBX-01, 02, 04) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 71 (56 구현) |
+| W3~W4 | Soft PLC, 하드 인터락 (PLC-01~04, 07, IPC-01) | [`plc_plan_test.cpp`](../field/plc/tests/plc_plan_test.cpp) | 62 (56 구현) |
+| W4 | 블랙박스와 원인 보고서 (BBX-01, 02, 04) | [`black_box_test.cpp`](../field/plc/tests/black_box_test.cpp), [`cause_report_test.cpp`](../module/app/tests/cause_report_test.cpp) | 21 (구현) |
 | W3 | PID와 히터 제어 (PLC-05) | [`pid_test.cpp`](../field/plc/tests/pid_test.cpp) | 15 (구현) |
 | W4 | FDC, 알람, 정비 (PMC 명세 4, 6, 8장) | [`fdc_alarm_plan_test.cpp`](../module/pmc/tests/fdc_alarm_plan_test.cpp), [`pmc_alarm_test.cpp`](../module/pmc/tests/pmc_alarm_test.cpp), [`fdc_run_test.cpp`](../module/app/tests/fdc_run_test.cpp) | 45 (40 구현) |
 | W3~W5 | 장애 반응 시간 (E17) | [`fault_response_plan_test.cpp`](../module/app/tests/fault_response_plan_test.cpp) | 6 (5 구현) |
@@ -62,7 +63,7 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 | 압력, 유량 정확도 | 펄스 중 최대 편차, 정착 시간 | E9, E10 | PLT-02, PLC-05, PMC-04 |
 | 로봇 | 위치 오차, 이동 시간 | E11 | PLT-03, TMC-01 |
 | 장애 반응 | 감지 시간, 안전 상태 도달 시간 | [E17](experiments/E17.md) | 아래 표 |
-| 원인 파악 | 원인 적중률, 원인을 찾는 데 걸린 시간, 리플레이 재현율 | E18 | 아래 설명 |
+| 원인 파악 | 원인 적중률, 원인을 찾는 데 걸린 시간, 리플레이 재현율 | [E18](experiments/E18.md) (리플레이 전) | 아래 설명 |
 | 부하 | PM 1대와 3대에서 지터, CPU, 큐 깊이, 유실, 명령 지연 | E19 | PM 3대(W5), IPC-01, BBX-01 |
 
 ### E17: 장애가 났을 때 안전 상태까지 걸리는 시간
@@ -94,6 +95,12 @@ README의 검증 목표를 어느 실험이 재는지 정리한 표입니다. �
 기준선은 "가장 먼저 울린 알람을 원인으로 보는 방법"입니다. 시각 순서가 앞선다고 반드시 원인은 아니므로, 틀린 경우를 고장 종류별로 함께 적습니다.
 
 명세서에 없어서 제안으로 정한 것(경수 님 확인 전이라 바뀔 수 있음):
+
+- 블랙박스는 ALARM 등급에서만 덤프합니다. WARNING은 장비를 멈추지 않으므로 기록하지 않습니다. 파일 이름의 로트는 PMC가 아직 로트를 몰라 `NOLOT`으로 적고, 남은 디스크가 10 MB보다 적으면 오래된 덤프부터 지웁니다.
+- 알람 번호와 명령 번호는 PC가 PLC 레지스터(`PC.Alarm.Number`, `PM1.Command.Number`, `TMC.Command.Number`)에 쓰고, 그 뜻은 덤프 파일에 함께 적습니다. 스캔 기록 한 개의 크기를 작게 유지하기 위해서입니다.
+- 원인 후보는 고정 범위가 아니라 들어간 열과 가스가 계산대로 남거나 빠졌는지로 찾습니다. 온도만 설정값에서 ±5 ℃(PMC 명세 4.3의 295 ℃)를 씁니다.
+- 신호로 구분할 수 없는 원인(MFC A와 B, 가스를 잠근 뒤의 리크와 펌프 정지)은 공동 순위로 적습니다.
+- TC-13은 PMC만 있는 `acceptance_test.cpp`에서는 블랙박스를 볼 수 없어, Module 전체를 쓰는 `cause_report_test.cpp`에서 확인합니다.
 
 - CTC가 끊기면 Module은 현재 웨이퍼를 끝까지 처리하고, 다시 연결될 때까지 새 공정을 시작하지 않습니다. PMC와 PLC의 인터락은 계속 동작합니다.
 - 히터 PID(PLC-05)를 로드맵의 W10에서 W3으로 당깁니다. 자동 튜닝(PMC-03)은 W10 그대로입니다.

@@ -7,6 +7,9 @@ PM1.Valve.ALD1.Open,M,100,BIT,-,W,ALD 밸브 1 열기
 PM1.Valve.ALD2.Open,M,101,BIT,-,W,ALD 밸브 2 열기
 PM1.Gate.Open,M,110,BIT,-,W,게이트 열기
 PLC.Interlock.LastId,D,1100,INT16,-,R,마지막으로 출력을 막은 하드 인터락 번호 (5는 PLC-IL-05. 0은 막은 적 없음. -1은 인터락 표 오류)
+PC.Alarm.Number,D,2300,INT16,-,W,Module이 마지막으로 낸 알람의 번호. 바뀌면 PLC가 블랙박스를 저장용으로 떼어 둔다. 0은 없음
+PM1.Command.Number,D,2301,INT16,-,W,PM1이 마지막으로 받아들인 명령의 번호. 블랙박스에 남긴다
+TMC.Command.Number,D,2302,INT16,-,W,TMC가 마지막으로 받아들인 명령의 번호. 블랙박스에 남긴다
 PM1.Pulse.Table,D,3000,INT16,-,W,ALD 스텝 테이블의 첫 워드. 여기부터 198워드 (StepTableWords.hpp)
 PM1.Pulse.Start,M,120,BIT,-,W,스텝 테이블 시작. 0에서 1로 바뀔 때 한 번
 PM1.Pulse.Abort,M,121,BIT,-,W,스텝 테이블 중지. 1인 동안 시작하지 않음
