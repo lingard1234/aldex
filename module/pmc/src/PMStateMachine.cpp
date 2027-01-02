@@ -176,7 +176,13 @@ Alarm PMStateMachine::checkHeater(const Context& ctx) noexcept {
 }
 
 Alarm PMStateMachine::checkPulses(const Context& ctx) noexcept {
-  if (!ctx.pulsesStopped || !outputs().runAldCycles) return Alarm::None;
+  if (!outputs().runAldCycles) return Alarm::None;
+  // Spec 4.3, DISABLE. Without a product wafer there is nothing to abort. ALD: see onTickMs.
+  if (s_ != PMState::Ald && ctx.consecutiveMissedPulses >= p_.missingPulseLimit) {
+    enter(PMState::Disabled);
+    return Alarm::MissingPulse;
+  }
+  if (!ctx.pulsesStopped) return Alarm::None;
   if (s_ == PMState::Ald) {
     abortWafer(ctx);
     disablePending_ = true;

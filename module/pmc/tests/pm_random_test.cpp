@@ -24,7 +24,7 @@ const std::map<S, std::set<S>> kTickMoves = {
     {S::Disabled, {}},
     {S::Clean, {S::LkHold, S::Season}},
     {S::LkHold, {S::Clean}},
-    {S::Season, {S::Monitor}},
+    {S::Season, {S::Monitor, S::Disabled}},  // DISABLED: spec 4.3, FDC-MP-01
     {S::Monitor, {S::MonWait, S::Disabled}},
     {S::MonWait, {}},
 };
