@@ -97,6 +97,23 @@ TEST(PLC05, IntegralStopsWhileTheOutputIsAtItsLimit) {
   EXPECT_NEAR(pid.execute({.setpoint = 0.0, .pv = -1.0}).out, 0.1 + 0.01 + 0.01, 1e-9);
 }
 
+// A step that would cross a limit only fills what is left, so the output leaves the limit in the
+// first step after the error turns round.
+TEST(PLC05, IntegralStepThatCrossesALimitIsCutThere) {
+  PidParams params = fixedGains({.ki = 1.0});
+  params.periodS = 1.0;
+  Pid pid(params);
+  PidOut out = pid.execute({.setpoint = 2.0});
+  EXPECT_DOUBLE_EQ(out.out, 1.0);
+  EXPECT_DOUBLE_EQ(out.integral, 1.0);
+  EXPECT_NEAR(pid.execute({.setpoint = -0.1}).out, 0.9, 1e-12);
+
+  out = pid.execute({.setpoint = -2.0});
+  EXPECT_DOUBLE_EQ(out.out, 0.0);
+  EXPECT_NEAR(out.integral, 0.0, 1e-12);
+  EXPECT_NEAR(pid.execute({.setpoint = 0.1}).out, 0.1, 1e-12);
+}
+
 TEST(PLC05, FeedforwardIsAddedToTheOutput) {
   Pid pid(fixedGains({.kp = 0.1}));
   EXPECT_NEAR(pid.execute({.setpoint = 1.0, .pv = 0.0, .feedforward = 0.3}).out, 0.4, 1e-12);
