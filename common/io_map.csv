@@ -21,7 +21,18 @@ PM1.Valve.ALD2.OpenLead,D,2102,INT16,ms,W,ALD 밸브 2를 미리 여는 시간
 PM1.Valve.ALD2.CloseLead,D,2103,INT16,ms,W,ALD 밸브 2를 미리 닫는 시간
 PM1.MFC.A.FlowSV,D,2010,INT16,sccm,W,N2 캐리어 A 유량 설정값
 PM1.MFC.B.FlowSV,D,2011,INT16,sccm,W,N2 캐리어 B 유량 설정값
-PM1.Throttle.PositionSV,D,2012,INT16,0.1 %,W,스로틀 밸브 개도 설정값. 0은 닫힘이고 100은 완전히 열림
+PM1.Throttle.PositionSV,D,2012,INT16,0.1 %,W,스로틀 밸브 개도 설정값. 0은 닫힘이고 100은 완전히 열림. 압력 제어 중에는 쓰지 않음
+PM1.Throttle.PositionPV,D,1012,INT16,0.1 %,R,스로틀 밸브의 실제 개도
+PM1.Chamber.PressureSV,D,2020,REAL32,Torr,W,압력 설정값. 0보다 크면 PLC가 스로틀 밸브로 압력을 맞추고 0이면 PositionSV를 따름
+PM1.Pressure.Gain1.Torr,D,2030,REAL32,Torr,W,압력 제어 게인 표 1번째 점의 압력. 표는 압력이 커지는 순서
+PM1.Pressure.Gain1.Kp,D,2032,REAL32,%/Torr,W,압력 제어 게인 표 1번째 점의 P 게인
+PM1.Pressure.Gain1.Ki,D,2034,REAL32,%/(Torr s),W,압력 제어 게인 표 1번째 점의 I 게인
+PM1.Pressure.Gain2.Torr,D,2036,REAL32,Torr,W,압력 제어 게인 표 2번째 점의 압력. 표는 압력이 커지는 순서
+PM1.Pressure.Gain2.Kp,D,2038,REAL32,%/Torr,W,압력 제어 게인 표 2번째 점의 P 게인
+PM1.Pressure.Gain2.Ki,D,2040,REAL32,%/(Torr s),W,압력 제어 게인 표 2번째 점의 I 게인
+PM1.Pressure.Gain3.Torr,D,2042,REAL32,Torr,W,압력 제어 게인 표 3번째 점의 압력. 표는 압력이 커지는 순서
+PM1.Pressure.Gain3.Kp,D,2044,REAL32,%/Torr,W,압력 제어 게인 표 3번째 점의 P 게인
+PM1.Pressure.Gain3.Ki,D,2046,REAL32,%/(Torr s),W,압력 제어 게인 표 3번째 점의 I 게인
 ATM.R.Position,D,1300,REAL32,mm,R,대기 로봇 팔 신축 위치
 ATM.R.Target,D,2200,REAL32,mm,W,대기 로봇 팔 신축 목표 위치
 ATM.Theta.Position,D,1302,REAL32,deg,R,대기 로봇 회전 위치

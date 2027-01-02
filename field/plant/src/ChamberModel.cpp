@@ -126,6 +126,9 @@ ChamberParams loadChamberParams(const std::filesystem::path& pmFile,
     require(p.conductance.back().litersPerS * kStepS < p.volumeL, "chamber.volume_l",
             "more than the pump removes in 0.1 ms");
     require(p.overPressureTorr > 0.0, "chamber.over_pressure_torr", "above 0");
+    p.throttleStrokeMs = readNumber(chamber, "throttle_stroke_ms", "chamber.throttle_stroke_ms");
+    require(p.throttleStrokeMs >= kStepMs, "chamber.throttle_stroke_ms",
+            "at least one 0.1 ms step");
     const YAML::Node pulse = child(chamber, "pulse_sccm", "chamber.pulse_sccm");
     for (std::size_t i = 0; i < p.pulseSccm.size(); ++i) {
       const std::string key = "ALD" + std::to_string(i + 1);
@@ -175,6 +178,13 @@ void Mfc::step(double setSccm, double loss) noexcept {
   const double target =
       setSccm_ == 0.0 ? 0.0 : limited(setSccm_ + errorSccm_, params_.fullScaleSccm);
   flowSccm_ += (target * (1.0 - loss) - flowSccm_) * kStepMs / params_.tauMs;
+}
+
+ThrottleDrive::ThrottleDrive(double strokeMs) noexcept : stepPct_(100.0 * kStepMs / strokeMs) {}
+
+void ThrottleDrive::step(double commandPct) noexcept {
+  const double distance = limited(commandPct, 100.0) - positionPct_;
+  positionPct_ += std::clamp(distance, -stepPct_, stepPct_);
 }
 
 ChamberModel::ChamberModel(const ChamberParams& params, std::uint64_t seed)

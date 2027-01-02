@@ -9,6 +9,7 @@
 #include "aldex/app/Config.hpp"
 #include "aldex/app/ModuleApp.hpp"
 #include "aldex/plc/HeaterControl.hpp"
+#include "aldex/plc/PressureControl.hpp"
 #include "aldex/plc/ScanStats.hpp"
 #include "aldex/pmc/PMStateMachine.hpp"
 
@@ -28,6 +29,7 @@ TEST(TimingProfile, PeriodsMatchTheCode) {
   EXPECT_DOUBLE_EQ(periodMs("plc_scan"), kScanMs);
   EXPECT_DOUBLE_EQ(periodMs("plant_step"), kScanMs / ModuleApp::kStepsPerScan);
   EXPECT_DOUBLE_EQ(periodMs("plc_scan"), aldex::plc::ScanStats::kPeriodNs / 1e6);
+  EXPECT_DOUBLE_EQ(periodMs("pressure_loop"), kScanMs * aldex::plc::PressureControl::kPeriodScans);
   EXPECT_DOUBLE_EQ(periodMs("temperature_loop"), kScanMs * aldex::plc::HeaterControl::kPeriodScans);
   EXPECT_DOUBLE_EQ(periodMs("state_publish"),
                    aldex::app::loadConfig(ALDEX_CONFIG_YML).statePeriodMs);

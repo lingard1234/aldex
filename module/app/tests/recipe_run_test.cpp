@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "aldex/common/SimDriver.hpp"
+#include "aldex/plant/FaultInjector.hpp"
 #include "aldex/plant/VirtualPlant.hpp"
 #include "aldex/plc/Interlocks.hpp"
 #include "aldex/plc/SoftPlc.hpp"
@@ -138,7 +139,7 @@ TEST_F(RecipeRun, ChamberPressureFollowsTheRecipe) {
   ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
   ASSERT_NE(pm_->runUntil(PMState::Ald, 60'000), -1);
   const double base = pm.snapshot().chamberTorr;
-  EXPECT_NEAR(base, 1.0, 0.05);  // the MFCs are off by up to 1 % of full scale each
+  EXPECT_NEAR(base, 1.0, 0.01);
   for (int cycle = 0; cycle < 3; ++cycle) {
     double peak = 0.0;
     for (int ms = 0; ms < 1700; ms += 10) {
@@ -150,6 +151,61 @@ TEST_F(RecipeRun, ChamberPressureFollowsTheRecipe) {
   }
   ASSERT_NE(pm_->runUntil(PMState::Done, 200'000), -1);
   EXPECT_LE(pm.snapshot().chamberTorr, 0.05);
+}
+
+// Spec 2.1: STAB learns the position of the throttle valve, ALD keeps it, POST controls again.
+TEST_F(RecipeRun, ThrottleValveIsLockedOnlyDuringAld) {
+  pmc::PMCController& pm = pm_->pm;
+  pm.setWaferInside(true);
+  ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
+  ASSERT_NE(pm_->runUntil(PMState::Ald, 60'000), -1);
+  pm_->tick();  // the lock reaches the PLC
+  const double lockPct = pm_->plc.outputs().throttlePct;
+  EXPECT_NEAR(lockPct, 38.0, 2.0);  // where pm_v1.yaml gives 1.00 Torr with exact MFCs
+  while (pm.snapshot().state == PMState::Ald) {
+    ASSERT_DOUBLE_EQ(pm_->plc.outputs().throttlePct, lockPct);
+    pm_->tick();
+  }
+  ASSERT_EQ(pm.snapshot().state, PMState::Post);
+  for (int ms = 0; ms < 2'000; ms += 10) pm_->tick();
+  EXPECT_NEAR(pm.snapshot().chamberTorr, 1.0, 0.01);
+  ASSERT_NE(pm_->runUntil(PMState::Done, 60'000), -1);
+  ASSERT_TRUE(pm.waferFdc().tvLockPct.has_value());
+  EXPECT_NEAR(pm.waferFdc().tvLockPct.value_or(0.0), lockPct, 0.05);
+}
+
+// A fixed position would leave the pressure 15 % low here.
+TEST_F(RecipeRun, PressureIsRightAlthoughAnMfcIsPartlyBlocked) {
+  plant::FaultInjector faults;
+  ASSERT_EQ(
+      faults.inject(
+          {.kind = plant::FaultKind::MfcBlocked, .part = plant::Part::MfcA, .strength = 0.3}, 0),
+      plant::FaultError::None);
+  pm_->plant = plant::VirtualPlant(plant::loadPlantParams(ALDEX_PM_YAML, ALDEX_TIMING_PROFILE_YAML),
+                                   42, faults);
+  for (int ms = 0; ms < kWarmUpMs; ms += 10) pm_->tick();
+  pmc::PMCController& pm = pm_->pm;
+  pm.setWaferInside(true);
+  ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
+  ASSERT_NE(pm_->runUntil(PMState::Ald, 60'000), -1);
+  EXPECT_NEAR(pm.snapshot().chamberTorr, 1.0, 0.01);
+  EXPECT_LT(pm_->plc.outputs().throttlePct, 37.0);
+  for (int ms = 0; ms < 2 * 1700; ms += 10) pm_->tick();
+  EXPECT_NEAR(pm.snapshot().chamberTorr, 1.0, 0.02);  // ALD keeps the learned position
+}
+
+// A PLC that restarted has empty registers. The next wafer sends the gains again.
+TEST_F(RecipeRun, LostPressureGainsAreSentAgainForTheNextWafer) {
+  pmc::PMCController& pm = pm_->pm;
+  const common::IoTag& ki = io_.map.at("PM1.Pressure.Gain2.Ki");
+  ASSERT_GT(common::loadTag(pm_->plc.memory(), ki), 0.0);
+  ASSERT_TRUE(common::storeTag(pm_->plc.memory(), ki, 0.0));
+  pm.setWaferInside(true);
+  ASSERT_TRUE(pm.handle(pmc::Cmd::Run).accepted);
+  pm_->tick(Pm::Lost::Writes);
+  EXPECT_DOUBLE_EQ(common::loadTag(pm_->plc.memory(), ki), 0.0);
+  pm_->tick();
+  EXPECT_GT(common::loadTag(pm_->plc.memory(), ki), 0.0);
 }
 
 // The count of the first wafer must not end the second one early.

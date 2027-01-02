@@ -4,22 +4,13 @@
 #include <stdexcept>
 #include <utility>
 
+#include "aldex/pmc/PressureGains.hpp"
+
 namespace aldex::pmc {
 namespace {
 
 constexpr double kFullOpenPct = 100.0;
 constexpr double kMaxN2Sccm = 200.0;  // spec 2.1
-
-double throttlePct(TvMode mode, double processPct) noexcept {
-  switch (mode) {
-    case TvMode::Open: return kFullOpenPct;
-    case TvMode::PressureControl:
-    case TvMode::PositionHold: return processPct;
-    case TvMode::Vent:  // the plant has no vent gas: the chamber stays under vacuum
-    case TvMode::Isolated: return 0.0;
-  }
-  return kFullOpenPct;
-}
 
 }  // namespace
 
@@ -33,6 +24,8 @@ PMCController::PMCController(std::string module, TagService& tags)
       mfcA_(module_ + ".MFC.A.FlowSV"),
       mfcB_(module_ + ".MFC.B.FlowSV"),
       throttle_(module_ + ".Throttle.PositionSV"),
+      throttlePv_(module_ + ".Throttle.PositionPV"),
+      pressureSv_(module_ + ".Chamber.PressureSV"),
       executor_(module_, tags_),
       alarms_([this](const AlarmRecord&) { return causeGone(); }) {
   // Retrying every tick would never help, so refuse to start.
@@ -93,7 +86,33 @@ void PMCController::writeSetpoints() {
   (void)tags_.write(heaterSv_, ctx_.heaterSetC);
   (void)tags_.write(mfcA_, out.n2Sccm);
   (void)tags_.write(mfcB_, out.n2Sccm);
-  (void)tags_.write(throttle_, throttlePct(out.tv, params_.processThrottlePct));
+  if (!gainsSent_) writePressureGains();
+  double positionPct = kFullOpenPct;
+  double pressureTorr = 0.0;  // 0: the valve goes to the position
+  switch (out.tv) {
+    case TvMode::Open: break;
+    case TvMode::PressureControl:
+      positionPct = lockPct_;  // if the PLC cannot control the pressure
+      pressureTorr = params_.processTorr;
+      break;
+    case TvMode::PositionHold: positionPct = lockPct_; break;
+    case TvMode::Vent:  // the plant has no vent gas: the chamber stays under vacuum
+    case TvMode::Isolated: positionPct = 0.0; break;
+  }
+  (void)tags_.write(throttle_, positionPct);
+  (void)tags_.write(pressureSv_, pressureTorr);
+}
+
+void PMCController::writePressureGains() {
+  gainsSent_ = true;
+  for (std::size_t i = 0; i < kPressureGains.size(); ++i) {
+    const std::string point = module_ + ".Pressure.Gain" + std::to_string(i + 1);
+    const PressureGain& gain = kPressureGains.at(i);
+    for (const auto& [name, value] :
+         {std::pair{".Torr", gain.torr}, {".Kp", gain.kp}, {".Ki", gain.ki}}) {
+      gainsSent_ = tags_.write(point + name, value) && gainsSent_;
+    }
+  }
 }
 
 void PMCController::samplePulses() {
@@ -115,9 +134,16 @@ void PMCController::onStateChange(PMState before) {
   } else {
     fdc_.discardPulse();
   }
+  if (state == PMState::Heat) {
+    waferLockPct_.reset();
+    gainsSent_ = false;  // again for every wafer, in case the PLC lost them
+  }
+  if (before == PMState::Stab && state == PMState::Ald) {
+    lockPct_ = tags_.value(throttlePv_);
+    waferLockPct_ = lockPct_;
+  }
   if (before == PMState::Pump && state == PMState::Done) {
-    // The throttle valve learns no lock position yet (PMC-04).
-    waferFdc_ = fdc_.closeWafer(std::nullopt);
+    waferFdc_ = fdc_.closeWafer(waferLockPct_);
     for (const FdcWarning& w : {waferFdc_.tvHigh, waferFdc_.tvTrend}) {
       if (w.code != Alarm::None) raise(w.code, w.detail);
     }

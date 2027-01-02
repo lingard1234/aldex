@@ -5,6 +5,7 @@
 // The sum is kept without the limits. Cutting it off would lose the proportional part that the
 // error gives back later, and the output would leave its limit too early.
 
+#include <span>
 #include <vector>
 
 namespace aldex::plc {
@@ -17,7 +18,7 @@ struct PidGains {
 
 struct PidGainPoint {
   double pv = 0.0;
-  PidGains gains;
+  PidGains gains{};
 };
 
 struct PidParams {
@@ -50,6 +51,9 @@ public:
   explicit Pid(PidParams params);
 
   PidOut execute(const PidIn& in) noexcept;
+  // From the next call on. The output does not jump. False and no change if they cannot work.
+  // Does not allocate for as many points as before or fewer.
+  [[nodiscard]] bool setGains(std::span<const PidGainPoint> gains);
   // Forgets everything, as after power on. For when something else holds the output off: the
   // integral must not grow meanwhile.
   void reset() noexcept { state_ = {}; }

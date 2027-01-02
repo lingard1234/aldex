@@ -12,6 +12,7 @@ PlantParams loadPlantParams(const std::filesystem::path& pmFile,
 VirtualPlant::VirtualPlant(const PlantParams& params, std::uint64_t seed, FaultInjector faults)
     : faults_(std::move(faults)),
       heater_(params.heater, seed),
+      throttle_(params.chamber.throttleStrokeMs),
       chamber_(params.chamber, seed),
       transfer_(params.transfer, seed) {
   publish();
@@ -26,9 +27,10 @@ void VirtualPlant::step() noexcept {
   chamber_.step({.mfcSetSccm = in_.mfcSetSccm,
                  .purgeOpen = in_.purgeOpen,
                  .aldOpen = in_.aldOpen,
-                 .throttlePct = in_.throttlePct,
+                 .throttlePct = throttle_.positionPct(),
                  .pumpOn = true},
                 faults.chamber);
+  throttle_.step(in_.throttlePct);
   publish();
 }
 
@@ -36,6 +38,7 @@ void VirtualPlant::publish() noexcept {
   out_.heaterC = heater_.sensorC();
   out_.heaterSensorBreak = heater_.sensorBreak();
   out_.chamberTorr = chamber_.pressureTorr();
+  out_.throttlePct = throttle_.positionPct();
   out_.gateClosed = !in_.gateOpen;
   out_.aldClosed = {!chamber_.aldValve(0).isOpen(), !chamber_.aldValve(1).isOpen()};
   out_.transfer = transfer_.read();

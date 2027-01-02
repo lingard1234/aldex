@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -22,6 +23,7 @@ using aldex::plant::HeaterModel;
 using aldex::plant::HeaterParams;
 using aldex::plc::HeaterControl;
 using aldex::plc::Pid;
+using aldex::plc::PidGainPoint;
 using aldex::plc::PidGains;
 using aldex::plc::PidOut;
 using aldex::plc::PidParams;
@@ -128,6 +130,17 @@ TEST(PLC05, GainsAreInterpolatedByThePv) {
        {std::pair{0.0, 0.1}, {1.0, 0.1}, {2.0, 0.2}, {3.0, 0.3}, {9.0, 0.3}}) {
     EXPECT_NEAR(Pid(params).execute({.setpoint = pv + 1.0, .pv = pv}).out, ki, 1e-12) << pv;
   }
+}
+
+TEST(PLC05, NewGainsDoNotBumpTheOutput) {
+  Pid pid(fixedGains({.kp = 0.1}));
+  const PidOut before = pid.execute({.setpoint = 5.0, .pv = 0.0});
+  ASSERT_TRUE(pid.setGains(std::array{PidGainPoint{.pv = 0.0, .gains = {.kp = 0.02}}}));
+  EXPECT_DOUBLE_EQ(pid.execute({.setpoint = 5.0, .pv = 0.0}).out, before.out);
+  EXPECT_NEAR(pid.execute({.setpoint = 5.0, .pv = 1.0}).out, before.out - 0.02, 1e-12);
+  EXPECT_FALSE(pid.setGains({}));
+  EXPECT_FALSE(pid.setGains(std::array{PidGainPoint{.pv = 0.0, .gains = {.kp = kNan}}}));
+  EXPECT_NEAR(pid.execute({.setpoint = 5.0, .pv = 2.0}).out, before.out - 0.04, 1e-12);
 }
 
 TEST(PLC05, BrokenSensorGivesZeroAndAFault) {
