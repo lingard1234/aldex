@@ -52,6 +52,7 @@ Config loadConfig(const std::filesystem::path& file) {
     if (!module || !module.IsMap()) throw std::runtime_error("section module is missing");
     Config config{.ioMap = file.parent_path() / read<std::string>(module, "io_map"),
                   .timingProfile = file.parent_path() / read<std::string>(module, "timing_profile"),
+                  .plantParams = file.parent_path() / read<std::string>(module, "plant_params"),
                   .recipe = read<std::string>(module, "recipe"),
                   .interlocks = file.parent_path() / read<std::string>(module, "interlocks"),
                   .commandPort = readPort(module, "command_port"),

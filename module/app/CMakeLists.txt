@@ -15,6 +15,7 @@ target_compile_definitions(module_app_tests PRIVATE
   ALDEX_IO_MAP_CSV="${PROJECT_SOURCE_DIR}/common/io_map.csv"
   ALDEX_INTERLOCKS_YAML="${PROJECT_SOURCE_DIR}/field/plc/interlocks.yaml"
   ALDEX_FAULT_SCENARIO_YAML="${PROJECT_SOURCE_DIR}/config/fault-scenario.example.yaml"
+  ALDEX_PM_PARAMS_YAML="${PROJECT_SOURCE_DIR}/field/plant/pm_v1.yaml"
   ALDEX_CONFIG_YML="${PROJECT_SOURCE_DIR}/config/aldex.yml"
   ALDEX_TIMING_PROFILE_YAML="${PROJECT_SOURCE_DIR}/config/timing-profile.yaml")
 gtest_discover_tests(module_app_tests)

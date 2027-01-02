@@ -82,27 +82,71 @@ void requireWindow(const RandomFaults& random) {
           "between 1 and " + std::to_string(kMaxMs));
 }
 
-// A broken sensor keeps its last reading. A fault that only moves the reading and that it covers
-// from start to end is never seen.
-bool isHidden(const FaultLabel& fault, const std::vector<FaultLabel>& labels) {
-  if (fault.kind != FaultKind::HeaterOpen && fault.kind != FaultKind::SensorOffset) return false;
-  std::int64_t coveredNs = fault.startNs;
-  for (bool grew = true; grew && coveredNs < fault.endNs;) {
+bool isPowerFault(FaultKind kind) noexcept {
+  return kind == FaultKind::HeaterOpen || kind == FaultKind::HeaterWorn;
+}
+
+// While the hider lasts, the other fault changes no signal.
+bool hides(const FaultLabel& hider, const FaultLabel& fault) noexcept {
+  if (hider.module != fault.module) return false;
+  switch (hider.kind) {
+    // The reading stays at its last value, and the interlock turns the heater off.
+    case FaultKind::SensorOpen:
+      return isPowerFault(fault.kind) || fault.kind == FaultKind::SensorOffset;
+    case FaultKind::HeaterOpen: return fault.kind == FaultKind::HeaterWorn;  // no power to lose
+    case FaultKind::ValveStuckClosed:
+      return fault.kind == FaultKind::ValveSlow && fault.part == hider.part;
+    default: return false;
+  }
+}
+
+// Whether the labels that match leave no gap from startNs to endNs.
+template <typename Match>
+bool covered(const std::vector<FaultLabel>& labels, std::int64_t startNs, std::int64_t endNs,
+             Match match) {
+  for (bool grew = true; grew && startNs < endNs;) {
     grew = false;
-    for (const FaultLabel& broken : labels) {
-      if (broken.kind == FaultKind::SensorOpen && broken.module == fault.module &&
-          broken.startNs <= coveredNs && coveredNs < broken.endNs) {
-        coveredNs = broken.endNs;  // another break may follow at once
+    for (const FaultLabel& label : labels) {
+      if (match(label) && label.startNs <= startNs && startNs < label.endNs) {
+        startNs = label.endNs;  // another one may follow at once
         grew = true;
       }
     }
   }
-  return coveredNs >= fault.endNs;
+  return startNs >= endNs;
 }
 
-bool anyHidden(const std::vector<FaultLabel>& labels) {
-  return std::ranges::any_of(labels,
-                             [&](const FaultLabel& label) { return isHidden(label, labels); });
+// What hides the fault from start to end, or nothing.
+std::string_view hiderOf(const FaultLabel& fault, const std::vector<FaultLabel>& labels,
+                         std::int64_t heaterDelayNs) {
+  for (const FaultKind kind :
+       {FaultKind::SensorOpen, FaultKind::HeaterOpen, FaultKind::ValveStuckClosed}) {
+    const auto hidesIt = [&](const FaultLabel& other) {
+      return other.kind == kind && hides(other, fault);
+    };
+    if (covered(labels, fault.startNs, fault.endNs, hidesIt)) return toString(kind);
+  }
+  const auto anyHides = [&](const FaultLabel& other) { return hides(other, fault); };
+  if (covered(labels, fault.startNs, fault.endNs, anyHides)) return "other faults";
+  // Lost power reaches the reading one dead time later. Only the sensor matters by then.
+  constexpr std::int64_t kEnd = std::numeric_limits<std::int64_t>::max();
+  const auto later = [&](std::int64_t ns) {
+    return ns > kEnd - heaterDelayNs ? kEnd : ns + heaterDelayNs;
+  };
+  const auto breaksSensor = [&](const FaultLabel& other) {
+    return other.kind == FaultKind::SensorOpen && hides(other, fault);
+  };
+  if (isPowerFault(fault.kind) &&
+      covered(labels, later(fault.startNs), later(fault.endNs), breaksSensor)) {
+    return toString(FaultKind::SensorOpen);
+  }
+  return {};
+}
+
+bool anyHidden(const std::vector<FaultLabel>& labels, std::int64_t heaterDelayNs) {
+  return std::ranges::any_of(labels, [&](const FaultLabel& label) {
+    return !hiderOf(label, labels, heaterDelayNs).empty();
+  });
 }
 
 std::string describe(FaultKind kind, Module module, Part part) {
@@ -130,7 +174,21 @@ double drawOffsetC(std::mt19937_64& rng) {
   return (draw(rng, 2) == 0 ? tenths : -tenths) / 10.0;
 }
 
-void injectRandom(FaultInjector& faults, const RandomFaults& random, std::uint64_t seed) {
+// The spec gives the strength of a worn heater only. The other ranges are chosen so that the fault
+// shows: a leak of 600 sccm is enough to lift an idle chamber above the transfer module.
+double drawStrength(std::mt19937_64& rng, FaultKind kind) {
+  switch (kind) {
+    case FaultKind::HeaterWorn: return kWornHeaterLoss;
+    case FaultKind::SensorOffset: return drawOffsetC(rng);
+    case FaultKind::ValveSlow: return static_cast<double>(1 + draw(rng, 20));          // ms
+    case FaultKind::MfcBlocked: return static_cast<double>(1 + draw(rng, 10)) / 10.0;  // share
+    case FaultKind::Leak: return 100.0 * static_cast<double>(1 + draw(rng, 10));       // sccm
+    default: return 0.0;
+  }
+}
+
+void injectRandom(FaultInjector& faults, const RandomFaults& random, std::uint64_t seed,
+                  std::int64_t heaterDelayNs) {
   std::mt19937_64 rng(seed);
   auto missing = draw(rng, kMaxRandomFaults + 1);
   // Every target at most once, in random order. One that collides with a written fault or with
@@ -140,13 +198,14 @@ void injectRandom(FaultInjector& faults, const RandomFaults& random, std::uint64
     const auto pick = static_cast<std::size_t>(draw(rng, static_cast<std::int64_t>(left)));
     std::swap(targets.at(pick), targets.at(left - 1));
     const FaultTarget& target = targets.at(left - 1);
-    const FaultRequest request{
-        .kind = target.kind,
-        .part = target.part,
-        .startNs = draw(rng, random.windowMs) * kNsPerMs,
-        .strength = target.kind == FaultKind::SensorOffset ? drawOffsetC(rng) : 0.0};
+    const FaultRequest request{.kind = target.kind,
+                               .part = target.part,
+                               .startNs = draw(rng, random.windowMs) * kNsPerMs,
+                               .strength = drawStrength(rng, target.kind)};
     FaultInjector with = faults;
-    if (with.inject(request, 0) != FaultError::None || anyHidden(with.labels())) continue;
+    if (with.inject(request, 0) != FaultError::None || anyHidden(with.labels(), heaterDelayNs)) {
+      continue;
+    }
     faults = std::move(with);
     --missing;
   }
@@ -187,7 +246,8 @@ FaultRequest parseFault(const std::string& yaml) {
   }
 }
 
-FaultInjector makeFaults(const FaultScenario& scenario, std::uint64_t seed) {
+FaultInjector makeFaults(const FaultScenario& scenario, std::uint64_t seed, int heaterDeadTimeMs) {
+  const std::int64_t heaterDelayNs = heaterDeadTimeMs * kNsPerMs;
   FaultInjector faults;
   for (const FaultRequest& request : scenario.faults) {
     const std::string name = describe(request.kind, request.module, request.part);
@@ -195,17 +255,18 @@ FaultInjector makeFaults(const FaultScenario& scenario, std::uint64_t seed) {
     if (error != FaultError::None) {
       throw std::runtime_error(name + ": " + std::string(toString(error)));
     }
-    if (!isVisible(request)) throw std::runtime_error(name + " is not simulated yet");
+    if (!isVisible(request)) throw std::runtime_error(name + " is not simulated");
   }
   for (const FaultLabel& label : faults.labels()) {
-    if (isHidden(label, faults.labels())) {
-      throw std::runtime_error(describe(label.kind, label.module, label.part) +
-                               " is hidden by SENSOR_OPEN from start to end");
+    const std::string_view hider = hiderOf(label, faults.labels(), heaterDelayNs);
+    if (!hider.empty()) {
+      throw std::runtime_error(describe(label.kind, label.module, label.part) + " is hidden by " +
+                               std::string(hider) + " from start to end");
     }
   }
   if (scenario.random) {
     requireWindow(*scenario.random);
-    injectRandom(faults, *scenario.random, seed);
+    injectRandom(faults, *scenario.random, seed, heaterDelayNs);
   }
   return faults;
 }

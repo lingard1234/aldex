@@ -16,6 +16,9 @@ struct PmParams {
   int pumpMinMs = 6'000;
   int pumpMaxMs = 20'000;
   double basePressureTorr = 0.05;
+  // The throttle position that gives 1.00 Torr at 200 sccm per line. It stands in for pressure
+  // control and for the learned position until PMC-04.
+  double processThrottlePct = 38.0;
   int unloadWaitMs = 20'000;
   int gateInhibitMs = 15'000;
   double heaterAlarmBelowC = 295.0;
