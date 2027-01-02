@@ -179,11 +179,20 @@ TEST_F(E17Module, PressureAboveTmDisablesAnIdlePmAfterFifteenSeconds) {
     const auto pm1 =
         make(oneFault({.kind = plant::FaultKind::PumpStop, .startNs = faultMs * kMsNs}));
     std::int64_t aboveMs = 0;
+    bool wasAbove = true;
     while (pm1->pm.snapshot().state == PMState::Idle && pm1->nowMs() < 60'000) {
       pm1->tick();
-      if (aboveMs == 0 && pm1->pm.snapshot().chamberTorr > kTmTorr) aboveMs = pm1->nowMs();
+      const bool above = pm1->pm.snapshot().chamberTorr > kTmTorr;
+      // The throttle starts closed, so the pressure is also above for a moment at power-up. That
+      // has to be over before the fault.
+      if (pm1->nowMs() <= faultMs) {
+        wasAbove = above;
+      } else if (aboveMs == 0 && above) {
+        aboveMs = pm1->nowMs();
+      }
     }
     ASSERT_EQ(pm1->pm.snapshot().state, PMState::Disabled);
+    ASSERT_FALSE(wasAbove);
     ASSERT_GT(aboveMs, faultMs);
     // The first tick above the limit counts as its first 10 ms.
     EXPECT_EQ(pm1->nowMs() - aboveMs, 15'000 - 10);
