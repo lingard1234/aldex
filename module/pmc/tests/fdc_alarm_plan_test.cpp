@@ -260,6 +260,47 @@ TEST(AlarmManager, ClearIsRefusedWhileTheCauseRemains) {
   *causeGone = true;
   EXPECT_EQ(alarms.clear(id, "kim", 3), AlarmReply::Ok);
 }
+// The CTC gets what changed since it last asked, so no change may go unnoticed.
+TEST(AlarmManager, EveryChangeRaisesTheRevision) {
+  const bool causeGone = true;
+  AlarmManager alarms = manager(causeGone);
+  std::uint64_t last = alarms.revision();
+  const auto changed = [&] {
+    const std::uint64_t before = std::exchange(last, alarms.revision());
+    return last > before && alarms.records().back().revision == last;
+  };
+  const std::uint32_t id = alarms.raise(Alarm::PumpDownTimeout, "PM1", 1);
+  EXPECT_TRUE(changed());
+  (void)alarms.raise(Alarm::PumpDownTimeout, "PM1", 2);
+  EXPECT_TRUE(changed());
+  ASSERT_EQ(alarms.ack(id, "kim", 3), AlarmReply::Ok);
+  EXPECT_TRUE(changed());
+  ASSERT_EQ(alarms.clear(id, "kim", 4), AlarmReply::Ok);
+  EXPECT_TRUE(changed());
+  (void)alarms.raise(Alarm::PumpDownTimeout, "PM1", 5);
+  EXPECT_TRUE(changed());
+  alarms.newJob(6);
+  EXPECT_TRUE(changed());
+  EXPECT_EQ(alarms.ack(id, "kim", 7), AlarmReply::NotActive);
+  EXPECT_EQ(alarms.revision(), last);
+}
+
+// The CTC may not have been told about the CLEAR yet, and would show the alarm as active for ever.
+TEST(AlarmManager, FullHistoryDropsTheRecordThatChangedLongestAgo) {
+  const bool causeGone = true;
+  AlarmManager alarms = manager(causeGone);
+  const std::uint32_t id = alarms.raise(Alarm::PumpDownTimeout, "PM1", 0);
+  while (alarms.records().size() < AlarmManager::kMaxRecords) {
+    (void)alarms.raise(Alarm::MissingPulseOnce, "PM1", 1);
+  }
+  ASSERT_EQ(alarms.ack(id, "kim", 2), AlarmReply::Ok);
+  ASSERT_EQ(alarms.clear(id, "kim", 3), AlarmReply::Ok);
+  (void)alarms.raise(Alarm::MissingPulseOnce, "PM1", 4);
+  ASSERT_EQ(alarms.records().size(), AlarmManager::kMaxRecords);
+  EXPECT_EQ(alarms.records()[0].id, id);
+  EXPECT_EQ(alarms.records()[1].id, id + 2);
+}
+
 TEST(AlarmManager, WarningsNeedNoAck) {
   const bool causeGone = true;
   AlarmManager alarms = manager(causeGone);

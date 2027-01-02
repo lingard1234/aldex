@@ -1,6 +1,7 @@
 #include "aldex/app/ModuleApp.hpp"
 
 #include <gtest/gtest.h>
+#include <yaml-cpp/yaml.h>
 
 #include <chrono>
 #include <fstream>
@@ -10,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "aldex/plant/VirtualPlant.hpp"
 
@@ -48,6 +50,35 @@ protected:
       frame.payload.insert(frame.payload.end(), text.begin(), text.end());
     }
     return app_->handle(frame);
+  }
+
+  ipc::Bytes sendAlarm(std::string_view source, std::string_view command, std::uint8_t id) {
+    ipc::Frame frame{.type = ipc::MessageType::AlarmCommand, .seq = 5, .payload = {}};
+    const auto text = [&frame](std::string_view t) {
+      frame.payload.push_back(static_cast<std::uint8_t>(t.size()));
+      frame.payload.insert(frame.payload.end(), t.begin(), t.end());
+    };
+    text(source);
+    text(command);
+    frame.payload.insert(frame.payload.end(), {id, 0, 0, 0});
+    text("kim");
+    return app_->handle(frame);
+  }
+
+  // A pump that stops at 1 s and, if repaired, runs again at 30 s: PM-GI-01 at 16 s.
+  void startWithStoppedPump(bool repaired) {
+    plant::FaultInjector faults;
+    plant::FaultRequest stop{.kind = plant::FaultKind::PumpStop, .startNs = 1'000'000'000};
+    if (repaired) stop.durationNs = 29'000'000'000;
+    ASSERT_EQ(faults.inject(stop, 0), plant::FaultError::None);
+    start(plc::loadInterlocks(ALDEX_INTERLOCKS_YAML), plant::TimeMode::Virtual, faults);
+  }
+
+  static ipc::MessageType typeOf(const ipc::Bytes& frame) {
+    return static_cast<ipc::MessageType>(frame.at(4));
+  }
+  static bool contains(const ipc::Bytes& frame, std::string_view text) {
+    return std::string(frame.begin(), frame.end()).find(text) != std::string::npos;
   }
 
   static ipc::Bytes reply(bool accepted, std::string reason) {
@@ -186,5 +217,70 @@ TEST_F(ModuleAppTest, EveryAlarmIsLoggedOnceWithItsCause) {
   EXPECT_EQ(text.find('\n'), text.size() - 1) << text;  // one line
   for (const char* part : {"ALARM t=16.", "PM1 PM-GI-01", "Torr", "action: DISABLE"}) {
     EXPECT_NE(text.find(part), std::string::npos) << part << " is not in " << text;
+  }
+}
+
+// ALM-01: each change goes out once, and a new connection gets everything again.
+TEST_F(ModuleAppTest, AlarmIsSentWhenItChangesAndAgainToANewConnection) {
+  startWithStoppedPump(true);
+  std::vector<ipc::Bytes> frames = app_->takeAlarmFrames();
+  ASSERT_EQ(frames.size(), 1U);
+  EXPECT_EQ(typeOf(frames[0]), ipc::MessageType::AlarmsSent);  // nothing so far, and it says so
+
+  ticks(2'000);  // 20 s
+  frames = app_->takeAlarmFrames();
+  ASSERT_EQ(frames.size(), 1U);
+  EXPECT_EQ(typeOf(frames[0]), ipc::MessageType::Alarm);
+  for (const char* part : {"PM1", "PM-GI-01", "ACTIVE", "chamber above the transfer module"}) {
+    EXPECT_TRUE(contains(frames[0], part)) << part;
+  }
+  EXPECT_TRUE(app_->takeAlarmFrames().empty());
+
+  EXPECT_EQ(sendAlarm("PM1", "CLEAR", 1), reply(false, "NOT_ACKED"));
+  EXPECT_TRUE(app_->takeAlarmFrames().empty());
+  EXPECT_EQ(sendAlarm("PM1", "ACK", 1), reply(true, "NONE"));
+  frames = app_->takeAlarmFrames();
+  ASSERT_EQ(frames.size(), 1U);
+  EXPECT_TRUE(contains(frames[0], "ACKED"));
+  EXPECT_TRUE(contains(frames[0], "kim"));
+  EXPECT_EQ(sendAlarm("PM1", "CLEAR", 1), reply(false, "CAUSE_REMAINS"));
+
+  ticks(3'000);  // 50 s, the pump runs again since 30 s
+  EXPECT_EQ(sendAlarm("PM1", "CLEAR", 1), reply(true, "NONE"));
+  frames = app_->takeAlarmFrames();
+  ASSERT_EQ(frames.size(), 1U);
+  EXPECT_TRUE(contains(frames[0], "CLEARED"));
+
+  app_->resendAlarms();
+  frames = app_->takeAlarmFrames();
+  ASSERT_EQ(frames.size(), 2U);
+  EXPECT_TRUE(contains(frames[0], "CLEARED"));
+  EXPECT_EQ(typeOf(frames[1]), ipc::MessageType::AlarmsSent);
+}
+
+TEST_F(ModuleAppTest, AlarmCommandIsRefusedWithAReason) {
+  ticks(1);
+  EXPECT_EQ(sendAlarm("PM1", "ACK", 1), reply(false, "UNKNOWN_ALARM"));
+  EXPECT_EQ(app_->state().state, "IDLE");
+  EXPECT_EQ(sendAlarm("PM1", "HIDE", 1), reply(false, "UNKNOWN_COMMAND"));
+  EXPECT_EQ(app_->state().state, "IDLE");
+  EXPECT_EQ(sendAlarm("PM9", "ACK", 1), reply(false, "UNKNOWN_MODULE"));
+  EXPECT_EQ(app_->state().state, "IDLE");
+  EXPECT_EQ(app_->handle({.type = ipc::MessageType::AlarmCommand, .seq = 5, .payload = {9}}),
+            reply(false, "BAD_MESSAGE"));
+  EXPECT_EQ(app_->state().state, "IDLE");
+}
+
+// The CTC shows the grade of config/alarms.yaml. It must be the severity the PMC acts on, and an
+// alarm of the PMC must never be an unknown one there.
+TEST(AlarmDefinitions, CoverEveryAlarmOfThePmcWithItsSeverity) {
+  const YAML::Node file = YAML::LoadFile(ALDEX_ALARMS_YAML);
+  for (int i = 1; i <= static_cast<int>(pmc::Alarm::TvLockTrend); ++i) {
+    const auto alarm = static_cast<pmc::Alarm>(i);
+    const std::string code(pmc::toString(alarm));
+    ASSERT_TRUE(file[code]) << code;
+    EXPECT_EQ(file[code]["grade"].as<std::string>(),
+              pmc::severityOf(alarm) == pmc::Severity::Alarm ? "alarm" : "warning")
+        << code;
   }
 }

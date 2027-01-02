@@ -6,8 +6,8 @@ namespace Aldex.Ctc.Tests;
 public class ConfigTests
 {
     private const string Good = """
-        module: {command_port: 1, state_port: 2, io_map: x}
-        ctc: {mmi_port: 3, mmi_state_period_ms: 100, module_retry_ms: 500, module_reply_timeout_ms: 1000}
+        module: {command_port: 1, state_port: 2, recipe: r, io_map: x}
+        ctc: {alarms: a.yaml, run_min_heater_c: 295, mmi_port: 3, mmi_state_period_ms: 100, module_retry_ms: 500, module_reply_timeout_ms: 1000}
         """;
 
     [Fact]
@@ -16,6 +16,9 @@ public class ConfigTests
 
     [Theory]
     [InlineData("mmi_port: 3, ", "")]
+    [InlineData("alarms: a.yaml, ", "")]
+    [InlineData("recipe: r, ", "")]
+    [InlineData("run_min_heater_c: 295, ", "")]
     [InlineData("mmi_port: 3", "mmi_port: 0")]
     [InlineData("command_port: 1", "command_port: 0")]
     [InlineData("state_port: 2", "state_port: 0")]

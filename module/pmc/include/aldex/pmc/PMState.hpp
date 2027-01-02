@@ -84,6 +84,7 @@ struct CmdResult {
 
 std::string_view toString(PMState s) noexcept;
 std::string_view toString(Reason r) noexcept;
+std::string_view toString(WaferResult r) noexcept;
 std::string_view toString(Alarm a) noexcept;  // alarm code, e.g. "PM-HT-01"
 
 }  // namespace aldex::pmc

@@ -9,6 +9,7 @@
 #include <optional>
 #include <ostream>
 #include <string_view>
+#include <vector>
 
 #include "aldex/common/IoMap.hpp"
 #include "aldex/common/SimDriver.hpp"
@@ -34,8 +35,9 @@ public:
   // Throws std::invalid_argument if the map lacks a needed tag or cannot hold the setpoint. map
   // must outlive the app. A bad interlock table does not stop the start: see SoftPlc.
   // Realtime starts the plant and PLC threads here, so the plant brings its faults along.
+  // run goes out with every alarm: a number that no other Module process has used.
   ModuleApp(const common::IoMap& map, plc::InterlockTable interlocks, plant::VirtualPlant plant,
-            plant::TimeMode mode = plant::TimeMode::Virtual);
+            plant::TimeMode mode = plant::TimeMode::Virtual, std::int64_t run = 0);
 
   // Replaces the default recipe. False while a wafer is processed. fdc turns the pulse detection
   // on, see PMCController::loadRecipe().
@@ -64,12 +66,22 @@ public:
   // against which limit, and the automatic action of spec 4.3. Call it between ticks, it allocates.
   void logNewAlarms(std::ostream& out);
 
+  // Alarm records that changed since the last call, for the CTC. At most kAlarmFrames, the rest
+  // comes with the next calls: a CTC that connects late must not get a long history in one burst.
+  // Call it between ticks, it allocates.
+  static constexpr std::size_t kAlarmFrames = 16;
+  [[nodiscard]] std::vector<ipc::Bytes> takeAlarmFrames();
+  // For a new connection: send every record again, and say when all of them were sent.
+  void resendAlarms() noexcept;
+
   // Answers one frame from the CTC.
   [[nodiscard]] ipc::Bytes handle(const ipc::Frame& frame);
   [[nodiscard]] ipc::StateMsg state() const;
+  [[nodiscard]] ipc::TransferStateMsg transferState() const;
 
 private:
   [[nodiscard]] ipc::ReplyMsg run(const ipc::CommandMsg& msg);
+  [[nodiscard]] ipc::ReplyMsg run(const ipc::AlarmCommandMsg& msg);
   [[nodiscard]] ipc::ReplyMsg runChamber(std::string_view command);
 
   std::mutex plcLock_;  // never contended in virtual mode
@@ -79,7 +91,11 @@ private:
   pmc::PMCController pm1_;
   tmc::TmcController tmc_;
   tmc::TmcController::Events transferEvents_;
+  std::int64_t run_;
   std::uint32_t loggedAlarmId_ = 0;
+  std::uint64_t sentAlarms_ = 0;  // revision of the last record the CTC got
+  std::uint32_t alarmSeq_ = 0;
+  bool resending_ = true;
   std::optional<plc::RealtimeLoop> realtime_;  // last: its threads end before the rest goes away
 };
 

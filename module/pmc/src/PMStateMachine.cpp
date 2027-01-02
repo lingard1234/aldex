@@ -342,6 +342,17 @@ std::string_view toString(Reason r) noexcept {
   return "?";
 }
 
+std::string_view toString(WaferResult r) noexcept {
+  switch (r) {
+    case WaferResult::None: return "NONE";
+    case WaferResult::Complete: return "COMPLETE";
+    case WaferResult::CompleteWithAlarm: return "COMPLETE W/ ALARM";
+    case WaferResult::Partial: return "PARTIAL";
+    case WaferResult::NotProcessed: return "NOT PROCESSED";
+  }
+  return "?";
+}
+
 std::string_view toString(Alarm a) noexcept {
   switch (a) {
     case Alarm::None: return "NONE";

@@ -11,7 +11,7 @@ public sealed record SystemAlarm(string Code, AlarmSeverity Severity, string Tex
 /// <summary>
 /// Keeps the equipment snapshot up to date and asks the strategy what to do next. It does no I/O and has no
 /// clock: the caller reports what happened, calls Step, and carries out the actions Step returns.
-/// Single-threaded. TODO: connect it to the modules when the TMC exists.
+/// Single-threaded. AutoTransfer connects it to the modules.
 /// </summary>
 public sealed class EquipmentController(JobManager jobs, IScheduler strategy, int loadLocks, int chambers, Action<string>? debugLog = null)
 {
@@ -56,6 +56,10 @@ public sealed class EquipmentController(JobManager jobs, IScheduler strategy, in
     }
 
     public void AlignDone() => Snapshot = Snapshot with { Aligner = Snapshot.Aligner with { Aligned = true } };
+
+    /// <summary>What an empty load lock is at when the job starts: the last one may have left it in vacuum.</summary>
+    public void LoadLockFound(int index, LoadLockPhase phase) =>
+        Snapshot = Snapshot.With(index, Snapshot.LoadLocks[index] with { Phase = phase });
 
     /// <summary>The pump or vent that was running has ended.</summary>
     public void LoadLockDone(int index)

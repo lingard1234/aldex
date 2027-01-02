@@ -93,10 +93,12 @@ int run(std::span<const char* const> args) {
   params.transfer = aldex::plant::loadTransferParams(config.robotParams);
   aldex::plant::FaultInjector faults =
       aldex::plant::makeFaults(options.faults, seed, params.heater.deadTimeMs);
+  // The wall clock only names this process for the CTC, no logic uses it.
+  const std::int64_t processRun = std::chrono::system_clock::now().time_since_epoch().count();
   // On the heap: too big for the stack.
   const auto app = std::make_unique<aldex::app::ModuleApp>(
       io.map, std::move(interlocks), aldex::plant::VirtualPlant(params, seed, std::move(faults)),
-      config.time.settings.mode);
+      config.time.settings.mode, processRun);
   const aldex::pmc::FdcParams fdc =
       aldex::pmc::loadFdcParams(config.timingProfile, config.recipe, "PM1");
   if (fdc.goldenTorr[0] == 0.0) {
@@ -130,6 +132,7 @@ int run(std::span<const char* const> args) {
   // fault labels are written.
   (void)std::signal(SIGINT, requestStop);
   (void)std::signal(SIGTERM, requestStop);
+  std::uint32_t connection = 0;
   auto next = std::chrono::steady_clock::now();
   for (std::uint32_t tick = 0; stopRequested == 0; ++tick) {
     app->tick();
@@ -138,8 +141,17 @@ int run(std::span<const char* const> args) {
     std::cout.flush();
     commands.service([&](const aldex::ipc::Frame& frame) { return app->handle(frame); });
     states.service([](const aldex::ipc::Frame&) { return aldex::ipc::Bytes{}; });
+    if (states.connections() != connection) {
+      connection = states.connections();
+      app->resendAlarms();
+    }
+    if (states.connected()) {
+      for (const aldex::ipc::Bytes& alarm : app->takeAlarmFrames()) states.send(alarm);
+    }
     if (tick % ticksPerState == 0) {
+      // The CTC takes the two as one picture, so the transfer state comes last.
       states.send(aldex::ipc::encode(tick / ticksPerState, app->state()));
+      states.send(aldex::ipc::encode(tick / ticksPerState, app->transferState()));
     }
     next += wait;
     std::this_thread::sleep_until(next);
