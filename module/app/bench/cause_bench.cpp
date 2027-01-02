@@ -44,6 +44,10 @@ constexpr int kFirstFaultMs = 10'000;
 constexpr int kLastFaultMs = 400'000;  // the second wafer is in the chamber
 constexpr int kWatchMs = 200'000;      // after the fault
 
+// The same dumps are also explained with chamber facts that are this much off. The bench takes the
+// facts from the model itself, which no real tool could do.
+constexpr std::array kOff{0.02, 0.05, 0.10};
+
 struct Setup {
   common::IoMap map;
   std::filesystem::path interlocks;
@@ -69,7 +73,7 @@ struct Result {
   Grade grade = Grade::Unknown;
   std::string first;  // all suspects of rank 1
   double reportMs = 0.0;
-  std::size_t deviations = 0;  // healthy runs: false suspects
+  std::array<Grade, kOff.size()> gradeOff{};
 };
 
 std::int64_t draw(std::mt19937_64& rng, std::int64_t count) {
@@ -87,6 +91,19 @@ double drawStrength(std::mt19937_64& rng, FaultKind kind) {
     case FaultKind::Leak: return 100.0 * static_cast<double>(1 + draw(rng, 10));
     default: return 0.0;
   }
+}
+
+// Every fact too high or too low by the same share, in a random pattern.
+common::ChamberFacts offBy(common::ChamberFacts facts, double share, std::uint64_t seed) {
+  std::mt19937_64 rng(seed);
+  const auto factor = [&] { return draw(rng, 2) == 0 ? 1.0 + share : 1.0 - share; };
+  facts.heaterPowerW *= factor();
+  facts.heatCapacityJPerK *= factor();
+  facts.heatResistanceKPerW *= factor();
+  facts.volumeL *= factor();
+  const double pumping = factor();
+  for (auto& p : facts.pumping) p.litersPerS *= pumping;
+  return facts;
 }
 
 bool send(app::ModuleApp& app, std::string_view module, std::string_view command) {
@@ -171,6 +188,10 @@ Result simulate(const Setup& setup, const std::optional<Kind>& kind, std::uint64
   result.alarm = report.alarm;
   result.alarmMs = report.alarmMs;
   result.grade = plc::grade(report, labels);
+  for (std::size_t i = 0; i < kOff.size(); ++i) {
+    result.gradeOff.at(i) =
+        plc::grade(common::explain(*dump, offBy(setup.facts, kOff.at(i), seed)), labels);
+  }
   for (const common::Suspect& s : report.suspects) {
     if (s.rank == 1) result.first += (result.first.empty() ? "" : " + ") + s.cause;
     if (s.cause == result.fault && result.signalMs < 0) result.signalMs = s.ms;
@@ -252,6 +273,25 @@ void print(const std::vector<Result>& results, const std::vector<std::string>& n
       percent(all.first, all.alarms), percent(all.first + all.tied, all.alarms),
       percent(all.first + all.tied + all.top3, all.alarms), percent(all.wrong, all.alarms),
       percent(all.unknown, all.alarms), percent(all.baseline, all.alarms), all.alarms);
+
+  std::cout << "\n| facts off by | first or tied | top3 | wrong | unknown |\n"
+               "| --- | --- | --- | --- | --- |\n";
+  for (std::size_t i = 0; i < kOff.size(); ++i) {
+    const auto share = [&](auto matches) {
+      return percent(static_cast<std::size_t>(std::ranges::count_if(
+                         results,
+                         [&](const Result& r) {
+                           return !r.fault.empty() && !r.alarm.empty() && matches(r.gradeOff.at(i));
+                         })),
+                     all.alarms);
+    };
+    std::cout << std::format("| {:.0f} % | {:.1f} % | {:.1f} % | {:.1f} % | {:.1f} % |\n",
+                             100.0 * kOff.at(i),
+                             share([](Grade g) { return g == Grade::First || g == Grade::Tied; }),
+                             share([](Grade g) { return g == Grade::Top3; }),
+                             share([](Grade g) { return g == Grade::Wrong; }),
+                             share([](Grade g) { return g == Grade::Unknown; }));
+  }
 
   std::cout << "\nalarm table:";
   for (const auto& [alarm, fault] : table) std::cout << std::format(" {} = {};", alarm, fault);
