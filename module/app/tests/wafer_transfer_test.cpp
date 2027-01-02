@@ -131,6 +131,17 @@ TEST_F(WaferTransfer, ChamberStartsNothingWhileTheRobotUsesIt) {
   EXPECT_EQ(send("PM1", "RUN"), "NONE");
 }
 
+// Spec 2.3: a disabled chamber gives its wafer back, then it can be enabled again.
+TEST_F(WaferTransfer, WaferLeavesADisabledChamberButNoneComesIn) {
+  ASSERT_NO_FATAL_FAILURE(bringToChamber());
+  ASSERT_EQ(send("PM1", "DISABLE"), "NONE");
+  EXPECT_EQ(send("PM1", "ENABLE"), "WAFER_INSIDE");
+  ASSERT_NO_FATAL_FAILURE(finish("MOVE PM1 LLA", TmcEventKind::Moved));
+  EXPECT_EQ(app_->state().state, "DISABLED");
+  EXPECT_EQ(send("TMC", "MOVE LLA PM1"), "NOT_IDLE");
+  EXPECT_EQ(send("PM1", "ENABLE"), "NONE");
+}
+
 // The soft half of PLC-IL-09: refused with its reason before the PLC has to block anything.
 TEST_F(WaferTransfer, ChamberGateIsRefusedWhileALoadLockGateIsOpen) {
   ASSERT_NO_FATAL_FAILURE(finish("MOVE LP1 LLA", TmcEventKind::Moved));

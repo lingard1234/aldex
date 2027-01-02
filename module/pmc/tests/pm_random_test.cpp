@@ -45,7 +45,7 @@ const std::map<Cmd, std::map<S, S>> kCommandMoves = {
       {S::Done, S::Done}}},
     {Cmd::StartPm, {{S::Disabled, S::Clean}}},
     {Cmd::Approve, {{S::MonWait, S::Idle}}},
-    {Cmd::GateReq, {{S::Idle, S::Idle}, {S::Done, S::Done}}},
+    {Cmd::GateReq, {{S::Idle, S::Idle}, {S::Done, S::Done}, {S::Disabled, S::Disabled}}},
 };
 
 Context randomContext(std::mt19937& rng) {
@@ -98,6 +98,9 @@ TEST(PmRandom, RulesHoldInAnyOrderOfEvents) {
         }
         if (accepted && cmd == Cmd::Run) {
           ASSERT_TRUE(ctx.waferInside && !ctx.gateOpen);
+        }
+        if (accepted && cmd == Cmd::GateReq && before == S::Disabled) {
+          ASSERT_TRUE(ctx.waferInside) << "a disabled chamber may only be unloaded";
         }
         if (accepted && cmd == Cmd::StartPm) needsApproval = true;
         if (accepted && cmd == Cmd::Approve) needsApproval = false;
