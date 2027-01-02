@@ -55,7 +55,7 @@ ctest --test-dir build -R Acceptance --output-on-failure
 | `ctc.module_retry_ms`, `mmi.ctc_retry_ms` | 끊겼을 때 다시 연결하는 간격 |
 | `ctc.module_reply_timeout_ms` | 명령 응답을 기다리는 시간 |
 
-- Module은 알람과 경고가 생길 때마다 한 줄을 출력합니다. 시뮬레이션 시각, 모듈, 코드, 잰 값과 기준, 한 조치 순서입니다. 같은 알람이 켜진 채로 반복되면 처음 한 번만 나옵니다.
+- Module은 알람과 경고가 생길 때마다 한 줄을 출력합니다. 시뮬레이션 시각, 모듈, 코드, 잰 값과 기준, 명세서 4.3의 자동 조치 순서입니다. 자동 조치는 공정 중일 때의 것이라, 정비 중이나 대기 중에는 바로 DISABLED로 갑니다. 같은 알람이 켜진 채로 반복되면 처음 한 번만 나옵니다.
 
   ```
   ALARM t=16.010s PM1 PM-GI-01 chamber above the transfer module: 65.846 Torr, TM 0.100 Torr | action: DISABLE

@@ -53,7 +53,7 @@ public:
   void writeFaultLabels(std::ostream& out, const plant::TimeSettings& settings) const;
 
   // One line for every alarm and warning since the last call: when, where, what was measured
-  // against which limit, and what the module did about it. Call it between ticks, it allocates.
+  // against which limit, and the automatic action of spec 4.3. Call it between ticks, it allocates.
   void logNewAlarms(std::ostream& out);
 
   // Answers one frame from the CTC.
