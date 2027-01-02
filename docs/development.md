@@ -47,6 +47,7 @@ ctest --test-dir build -R Acceptance --output-on-failure
 | `module.recipe` | 쓸 레시피 이름. `fast_simulation`이나 `reference_ald`. 그 레시피에 PM1의 골든(`golden_dp_torr`, 정상 펄스의 압력 상승)이 있으면 빠진 펄스를 감지하고, 없으면 경고를 남기고 감지하지 않는다 |
 | `module.interlocks` | 하드 인터락 표([`interlocks.yaml`](../field/plc/interlocks.yaml)). 설정 파일 기준 경로. 표를 못 읽거나 CRC가 다르면 Module은 켜지지만 게이트, ALD 밸브, 히터가 모두 꺼진 채로 있다 |
 | `module.robot_params` | 로봇과 로드락 모델의 값과 티칭 위치([`robot_v1.yaml`](../field/plant/robot_v1.yaml)). 설정 파일 기준 경로 |
+| `module.blackbox_dir` | 알람이 나면 전후 신호(`.bin`)와 원인 보고서(`.txt`, `.json`)를 저장하는 폴더. 없으면 만든다. 설정 파일 기준 경로 |
 | `module.command_port`, `module.state_port` | Module이 여는 포트. CTC도 이 값으로 연결 |
 | `module.state_period_ms` | Module이 CTC로 상태를 보내는 주기 (명세 100 ms). 시뮬레이션 시간 기준이라 10배속이면 실제로는 10 ms마다 보낸다 |
 | `module.time_mode` | `virtual`은 가상 시간. `realtime`은 플랜트와 PLC가 각자 스레드에서 OS 시계를 따른다. 주기를 재는 용도라 결과가 실행마다 다르고, Ctrl+C로 끝내면 스캔 통계를 출력한다 |
@@ -61,6 +62,12 @@ ctest --test-dir build -R Acceptance --output-on-failure
 
   ```
   ALARM t=16.010s PM1 PM-GI-01 chamber above the transfer module: 65.846 Torr, TM 0.100 Torr | action: DISABLE
+  ```
+
+- 알람이 나고 2초 뒤에 원인 보고서를 저장하고 한 줄을 출력합니다. 보고서를 읽는 법은 [field/README.md](../field/README.md#블랙박스와-원인-보고서)에 있습니다.
+
+  ```
+  CAUSE PM-GI-01: PUMP_STOP | report: config/../data/blackbox/NOLOT_PM-GI-01_000035.011.txt
   ```
 
 - 키를 추가할 때는 읽는 프로그램의 `Config`에 넣습니다. 기본값은 두지 않습니다. 빠진 키가 있으면 시작하지 않고, 테스트가 이 파일을 읽으므로 CI도 실패합니다.
